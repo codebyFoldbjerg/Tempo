@@ -108,7 +108,12 @@ button.pill{width:100%;text-align:left;font:inherit;font-size:13px;color:inherit
 .tchip.done,.tk.done,.pill.done,.sl.done{opacity:1;text-decoration:none}
 .done .tn{text-decoration:line-through;text-decoration-thickness:1px;opacity:.65}
 .task.done{opacity:.7}.pend{color:#F08C00;font-weight:800;font-size:20px;line-height:1;padding-left:4px}
-.sechd{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--ink);margin:8px 0 4px;padding:4px 10px;border-radius:6px;background:color-mix(in srgb,var(--ink) 7%,var(--card));border-left:3px solid var(--ink)}
+.sechd{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--ink);margin:8px 0 4px;padding:5px 10px;border-radius:6px;background:color-mix(in srgb,#2F6FED 14%,var(--card));border-left:3px solid #2F6FED;cursor:pointer;user-select:none}
+.sechd:active{background:color-mix(in srgb,#2F6FED 24%,var(--card))}
+.task .t b{font-weight:400}
+.task-compact .task{padding:2px 8px;margin-bottom:2px}
+.task-compact .task .m{font-size:10.5px;line-height:1.2}
+.task-compact .task .st{min-width:24px;min-height:24px;width:24px;height:24px;font-size:18px}
 .sechd::after{content:"";flex:1;height:0}
 .sechd .sub{font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--mute);text-transform:none}
 body.task-compact .task .m{display:none}
@@ -131,7 +136,9 @@ body.task-compact .task .t b{font-size:13.5px;line-height:1.25}
 .sh{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ink);margin:12px 0 4px}
 .sd{color:var(--mute);font-size:12.5px;line-height:1.4;margin:8px 0 6px}
 .note .gh2{flex:none;touch-action:none;cursor:grab;display:grid;place-items:center;width:44px;min-width:44px;height:44px;margin:-8px 0 -8px -6px;padding:0;border-radius:10px;color:var(--mute);font-size:20px;line-height:1;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:color-mix(in srgb,var(--ink) 6%,transparent)}.note .gh2:active{background:color-mix(in srgb,var(--ink) 16%,transparent)}
-.drop{outline:2px solid #2F6FED;outline-offset:-2px;background:color-mix(in srgb,#2F6FED 10%,transparent)}
+.drop{outline:3px solid #2F6FED;outline-offset:-3px;background:color-mix(in srgb,#2F6FED 14%,transparent);border-radius:8px}
+.drop-top{outline:3px solid #E5484D;outline-offset:-3px;background:color-mix(in srgb,#E5484D 12%,transparent);border-radius:8px}
+.card.drop{outline:3px dashed #14A38B;outline-offset:-3px;background:color-mix(in srgb,#14A38B 12%,transparent)}
 .nav button.on span{background:color-mix(in srgb,var(--ink) 11%,transparent);border-radius:12px;padding:2px 16px}
 .card,.task,.evbox{border-color:transparent;box-shadow:0 0 0 1px var(--line),0 2px 6px #0000000d}
 .st{min-width:36px;min-height:36px;display:grid;place-items:center}.chip{padding:8px 14px}.task{padding-top:8px;padding-bottom:8px}
@@ -169,7 +176,7 @@ body.task-compact .task .t b{font-size:13.5px;line-height:1.25}
 </style></head>
 <body>
 <div id="topbar">
-<header><button class="gear" id="gear" onclick="settingsSheet()" aria-label="Settings">⚙︎</button><div><h1 id="ttl">Tempo</h1><div class="sub" id="sub"></div></div><div class="right"><div class="sync" id="sum"></div><div class="sync" id="syn" style="justify-content:flex-end"></div></div></header>
+<header><div><h1 id="ttl">Tempo</h1><div class="sub" id="sub"></div></div><div class="right" style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><div style="display:flex;align-items:center;gap:8px"><div class="sync" id="sum"></div><button class="gear" id="gear" onclick="settingsSheet()" aria-label="Settings">⚙︎</button></div><div class="sync" id="syn" style="justify-content:flex-end"></div></div></header>
 <div class="navrow" id="navrow"></div>
 <div id="subhead"></div>
 </div>
@@ -389,7 +396,10 @@ async function createCalendarEvent(e){
 async function updateCalendarEvent(e,mode){
   if(!e.gid&&!DRY_RUN)return e;
   return withItemLock('event:'+e.id,async()=>{
-    const cal=calIds[e.cal]||'primary',base='https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(cal)+'/events';
+    // BUGFIX: resolve calendar id strictly; never silently fall back to 'primary'
+    const calId=calIds[e.cal];
+    if(!calId&&!DRY_RUN){syncFail(new Error('Unknown calendar "'+e.cal+'" – cannot update event'));return e}
+    const base='https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(calId||'primary')+'/events';
     const isRec=!!e.rid||(e.rec&&e.rec!='none');
     try{
       if(!isRec||!mode){await googleRequest('PATCH',base+'/'+(e.gid||'DRY'),eventToGoogle(e));return e}
@@ -402,7 +412,9 @@ async function updateCalendarEvent(e,mode){
         await googleRequest('PATCH',base+'/'+master,patch);
         e.gid=master;e.rid=master;
       }else if(mode==='this'){
-        await googleRequest('PATCH',base+'/'+e.gid,eventToGoogle(e));
+        // BUGFIX: when editing a single instance, PATCH the instance id, then verify
+        const r=await googleRequest('PATCH',base+'/'+e.gid,eventToGoogle(e));
+        if(r&&r.id){e.gid=r.id}
       }else if(mode==='following'){
         await endCalendarSeries({...e,rid:master,gid:e.gid},{day:e.day,s:e.s,allDay:e.allDay,cal:e.cal});
         const newEv={...e,rid:null,gid:null,id:id++};
@@ -410,7 +422,7 @@ async function updateCalendarEvent(e,mode){
         e.gid=r.id;e.rid=null;
         if(newEv.id!==e.id){events=events.filter(x=>x.id!==newEv.id)}
       }
-    }catch(x){syncFail(x)}
+    }catch(x){syncFail(x);throw x}
     return e;
   });
 }
@@ -601,7 +613,7 @@ const TODAY=new Date();TODAY.setHours(0,0,0,0);
 const dl=s=>P(s).toLocaleDateString('en',{weekday:'short',day:'numeric',month:'short'});
 let cur=new Date(TODAY),id=100,tt,queued=0;
 let notes=loadSeedNotes();
-let calOff=new Set(),findOff=new Set(),noteMode=false,noteSelIds=new Set(),showHold=false,tagHold=new Set(),lpT=null,lpFired=false,dragState=null,dragJust=false,lastN=1,noteDragOn=false,taskMode=false,taskSelIds=new Set(),planRange='week',ndState=null,restoreList=[],calHide=new Set(),calOpen=false,S={target:6,start:6,end:24,theme:'system',sumMode:'visible',sumCals:[],planStart:null,planEnd:null,goal:75,tagColors:{},ahead:0,showInfo:true},monMode='events',pickMode=false,pickSel=new Set(),pickBack='today',wkMode='events',view='today',filt='All',sortBy='tag',showDone=false,picked=new Set(),nSel=new Set(),filtQ='',filtObj=null,F={},D={};
+let calOff=new Set(),findOff=new Set(),noteMode=false,noteSelIds=new Set(),showHold=false,tagHold=new Set(),lpT=null,lpFired=false,dragState=null,dragJust=false,lastN=1,noteDragOn=false,taskMode=false,taskSelIds=new Set(),planRange='week',ndState=null,restoreList=[],calHide=new Set(),calOpen=false,S={target:6,start:6,end:24,theme:'system',sumMode:'visible',sumCals:[],planStart:null,planEnd:null,goal:75,tagColors:{},ahead:0,showInfo:true,holidays:false,placesKey:'',noteTagOrder:[],collapsedSections:{},taskView:'full'},monMode='events',pickMode=false,pickSel=new Set(),pickBack='today',wkMode='events',view='today',filt='All',sortBy='tag',showDone=false,picked=new Set(),nSel=new Set(),filtQ='',filtObj=null,F={},D={},noteTagMenuOpen=false;
 const col=t=>(S.tagColors&&S.tagColors[t])||L[t]||'#6B7587',CAL_ADJ={'#8e24aa':'#9A1FA6','#b39ddb':'#9F8CF2'},ec=e=>{if(e.hol)return '#9AA3B2';const c=CAL[e.cal]||'#4285F4';return CAL_ADJ[c.toLowerCase()]||c};
 const nTags=()=>[...new Set(['General',...notes.map(n=>n.tag)])].sort();
 const fmt=h=>{const H=Math.floor(h),m=Math.round((h-H)*60);return H+':'+String(m).padStart(2,'0')};
@@ -627,7 +639,7 @@ if(view=='today'){t=iso(cur)==iso(TODAY)?'Today':cur.toLocaleDateString('en',{we
 else if(view=='week'){const a=wk(cur),b=add(a,6);t='Week '+wn(cur);s=a.getDate()+' '+a.toLocaleString('en',{month:'short'})+' – '+b.getDate()+' '+b.toLocaleString('en',{month:'short'})}
 else if(view=='month')t=cur.toLocaleString('en',{month:'long',year:'numeric'});
 else t=view=='tasks'?'Tasks':'Notes';
-$('#ttl').textContent=t;$('#sub').textContent=s;$('#ttl').onclick=cal?dateSheet:null;$('#sum').innerHTML=sumHtml();$('#fab').style.display=pickMode?'none':'';$('#gear').style.display=view=='today'?'':'none';
+$('#ttl').textContent=t;$('#sub').textContent=s;$('#ttl').onclick=cal?dateSheet:null;$('#sum').innerHTML=sumHtml();$('#fab').style.display=pickMode?'none':'';$('#gear').style.display='';
 $('#navrow').innerHTML=cal?`<button class="nb" onclick="shift(-1)" aria-label="Previous">‹</button><button class="chip" onclick="cur=new Date(TODAY);render()">Today</button><button class="nb" onclick="shift(1)" aria-label="Next">›</button>${view=='today'||view=='week'||view=='month'?tkMenuHtml()+calMenuHtml():''}`:'';
 const v=({today:vDay,week:vWeek,month:vMonth,tasks:vTasks,notes:vNotes})[view]();
 $('#subhead').innerHTML=(v&&v.head)||'';
@@ -681,7 +693,7 @@ cs.forEach(([c,k],i)=>{(slot[k]=slot[k]||[])[li]={e,first:i==0,len:cs.length,cl:
 const fo={};futureOcc(1).forEach(o=>fo[o.date]=(fo[o.date]||0)+1);
 let c='',cnt=0;for(let i=0;i<lead;i++)c+='<div></div>';
 for(let d=1;d<=n;d++){const dt=new Date(y,m,d),k0=iso(dt),h=hrs(evVis(dt)),a=allOn(dt).filter(tagVis),hit=filtObj&&match(dt,filtObj),vn=fo[k0]||0,sh=monMode=='hours'?h*9:(a.length+vn)*12;if(hit)cnt++;
-const evm=monMode=='events',ln=evm?(rowLn[Math.floor((lead+d-1)/7)]||0):0,el=evVis(dt).filter(e=>!(evm&&isMulti(e))),room=Math.max(1,4-ln),cap=el.length>room?Math.max(1,room-1):room,bars=evm?barsHtml(slot[k0],ln,k0):'',dd=tasks.filter(t=>tagVis(t)&&t.due==iso(dt)&&t.p<2).length;
+const evm=monMode=='events',ln=evm?(rowLn[Math.floor((lead+d-1)/7)]||0):0,elAll=evVis(dt).filter(e=>!(evm&&isMulti(e))),el=elAll.slice().sort((a,b)=>{const aw=/⚠️/.test(a.t)?0:1,bw=/⚠️/.test(b.t)?0:1;return aw-bw||a.s-b.s}),room=Math.max(1,4-ln),cap=el.length>room?Math.max(1,room-1):room,bars=evm?barsHtml(slot[k0],ln,k0):'',dd=tasks.filter(t=>tagVis(t)&&t.due==iso(dt)&&t.p<2).length;
 c+=`<button class="cell ${evm?'evm':''} ${hit?'hl':''} ${iso(dt)==iso(TODAY)?'today':''}" ${evm?(ln>2?`style="height:${98+(ln-2)*14}px"`:''):`style="background:color-mix(in srgb,#2F6FED ${Math.min(50,sh)}%,var(--card))"`} onclick="cur=new Date(${y},${m},${d});go('today')">${dd?`<i class="ddl">${'!'.repeat(dd)}</i>`:''}<b>${d}</b>${evm?bars+el.slice(0,cap).map(e=>`<span class="mev" style="--c:${ec(e)}">${esc(e.t)}</span>`).join('')+(el.length>cap?`<span class="more">+${el.length-cap} more</span>`:'')+(vn?`<span class="more">\u21BB ${vn}</span>`:''):`<span class="sub">${h?h.toFixed(1)+' h':'&nbsp;'}</span><span class="sub">${a.length||vn?(a.length?a.filter(t=>t.p==2).length+'/'+a.length:'')+(vn?' \u21BB'+vn:''):''}</span>`}</button>`}
 return {head:`<div class="chips"><button class="chip" onclick="findSheet()">Find time</button><button class="chip ${monMode=='hours'?'on':''}" onclick="monMode='hours';render()">Hours booked</button><button class="chip ${monMode=='tasks'?'on':''}" onclick="monMode='tasks';render()">Task load</button><button class="chip ${monMode=='events'?'on':''}" onclick="monMode='events';render()">Events</button>${filtQ?`<button class="chip" onclick="applyPreset(-1)">${esc(filtQ)} · ${cnt} days ✕</button>`:''}</div>`, body:`<div class="grid">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(x=>`<div class="gh">${x}</div>`).join('')}${c}</div>`}}
 const PRE=[{n:'Free work hours',d:'Mon–Fri',days:[1,2,3,4,5],win:[8,17]},{n:'Free weekend evenings',d:'Fri–Sun',days:[5,6,0],win:[18,23]},{n:'Free weekday dinners',d:'Mon–Fri',days:[1,2,3,4,5],win:[17,20]}];
@@ -737,39 +749,66 @@ function startDayChg(){const a=$('#fd'),b=$('#fed');if(a&&b&&a.value){b.value=a.
 function endDayChg(){const a=$('#fd'),b=$('#fed');if(a&&b&&a.value&&b.value&&b.value<a.value){b.value=a.value;toast('End date cannot be before the start date')}}
 
 /* ================== VIEW: TASKS ================== */
-function vTasks(){const pm=pickMode,td=iso(TODAY),lim=planRange=='week'?iso(add(TODAY,6)):planRange=='month'?iso(add(TODAY,29)):null,
-base=tasks.filter(t=>(filt=='All'||t.tag==filt)&&(!lim||(t.date&&t.date<=lim&&(t.p<2||t.date>=td)))),op=base.filter(t=>t.p<2);
+function vTasks(){const pm=pickMode,td=iso(TODAY);const tv=S.taskView||'full';
+const rangeLim=tv=='week'?iso(add(TODAY,6)):tv=='month'?iso(add(TODAY,29)):null;
+const inRange=t=>{if(!rangeLim)return true;if(!t.date)return tv!='full'&&t.tag=='Uncategorized'?true:false;return t.date<=rangeLim&&(t.p<2||t.date>=td)};
+const base=tasks.filter(t=>(filt=='All'||t.tag==filt)&&inRange(t)),op=base.filter(t=>t.p<2);
 const _et=new Map(),et=x=>{if(!_et.has(x))_et.set(x,x.time??(blkInfo(x)||{}).s??25);return _et.get(x)},srt=a=>[...a].sort((x,y)=>sortBy=='tag'?x.tag.localeCompare(y.tag):sortBy=='status'?x.p-y.p:sortBy=='date'?(x.date||'9999').localeCompare(y.date||'9999')||et(x)-et(y):x.t.localeCompare(y.t));
-const vo=(!pm&&!taskMode)?futureOcc().filter(o=>(filt=='All'||o.tag==filt)&&(!lim||o.date<=lim)).map(o=>({...o,p:0})):[];
-const _un=new Set(),unc=[...op.filter(t=>!t.date&&t.tag=='Uncategorized'),...(planRange=='week'?tasks.filter(t=>t.p<2&&!t.date&&t.tag=='Uncategorized'&&(filt=='All'||t.tag==filt)):[])].filter(t=>_un.has(t.id)?false:(_un.add(t.id),true));
+// Projected occurrences: only next per series in "full" view
+let vo=[];if(!pm&&!taskMode){const all=futureOcc().filter(o=>(filt=='All'||o.tag==filt)&&(!rangeLim||o.date<=rangeLim));if(tv=='full'){const seen=new Set();vo=all.filter(o=>{if(seen.has(o.base.sid))return false;seen.add(o.base.sid);return true})}else vo=all}
+vo=vo.map(o=>({...o,p:0}));
+const _un=new Set(),unc=[...op.filter(t=>!t.date&&t.tag=='Uncategorized'),...(tv!='full'?tasks.filter(t=>t.p<2&&!t.date&&t.tag=='Uncategorized'&&(filt=='All'||t.tag==filt)):[])].filter(t=>_un.has(t.id)?false:(_un.add(t.id),true));
 const _np=new Set();
+// A task linked to a timed block event must not appear in "Not planned"
+const isPlannedByBlk=t=>{if(!t.blk)return false;const e=events.find(x=>x.id==t.blk);if(!e||e.allDay||e.s==null)return false;return true};
 const notPlannedList=tasks.filter(t=>{
   if(t.p>=2||t.tag=='Uncategorized')return false;
   if(filt!='All'&&t.tag!=filt)return false;
-  if(planRange=='week'?(t.date&&t.date<=lim):!!t.date)return false;
+  if(isPlannedByBlk(t))return false;
+  if(tv!='full'?(t.date&&t.date<=rangeLim):!!t.date)return false;
   return _np.has(t.id)?false:(_np.add(t.id),true);
 });
 const secs=[['Pending',op.filter(t=>isTaskPending(t))],['Planned',[...op.filter(t=>t.date&&t.date>=td&&!isTaskPending(t)),...vo]],['Not planned',notPlannedList],['Uncategorized',unc]];
 if(showDone||pm)secs.push(['Completed',base.filter(t=>t.p==2)]);
-const rowF=x=>x.v?vrow(x):taskRow(x),wd=d=>new Date(d+'T12:00').toLocaleDateString('en',{weekday:'long'}),body=(n,a)=>{const q=n=='Completed'?[...a].sort((x,y)=>(y.doneAt||0)-(x.doneAt||0)||(y.date||'').localeCompare(x.date||'')):srt(a);if(pm)return q.map(pickRow).join('');if(n=='Planned'&&planRange=='week'&&sortBy=='date'){let last='';return q.map(x=>{const h=x.date!=last?`<div class="sub" style="margin:8px 0 2px;font-weight:700">${wd(x.date)} · ${dl(x.date)}</div>`:'';last=x.date;return h+rowF(x)}).join('')}return q.map(rowF).join('')};
-const list=secs.filter(x=>x[1].length).map(([n,a])=>`<div class="sechd">${n} <span class="sub">${a.length}</span></div>${body(n,a)}`).join('');
+const collapsed=S.collapsedSections||{};
+const rowF=x=>x.v?vrow(x):taskRow(x),wd=d=>new Date(d+'T12:00').toLocaleDateString('en',{weekday:'long'});
+const body=(n,a)=>{const q=n=='Completed'?[...a].sort((x,y)=>(y.doneAt||0)-(x.doneAt||0)||(y.date||'').localeCompare(x.date||'')):srt(a);if(pm)return q.map(pickRow).join('');if(n=='Planned'&&tv=='week'&&sortBy=='date'){let last='';return q.map(x=>{const h=x.date!=last?`<div class="sub" style="margin:8px 0 2px;font-weight:700">${wd(x.date)} · ${dl(x.date)}</div>`:'';last=x.date;return h+rowF(x)}).join('')}return q.map(rowF).join('')};
+const secHead=(n,cnt)=>{const isCol=!!collapsed[n];return `<div class="sechd" data-sec="${esc(n)}" onclick="toggleSection(this.dataset.sec)" style="cursor:pointer"><span>${isCol?'▸':'▾'} ${n}</span> <span class="sub">${cnt}</span></div>`};
+const list=secs.filter(x=>x[1].length).map(([n,a])=>secHead(n,a.length)+(collapsed[n]?'':body(n,a))).join('');
 const bar=pm?`<div class="pickbar"><span>Select tasks (${pickSel.size})</span><span><button class="chip" onclick="cancelPick()">Cancel</button> <button class="chip" style="font-weight:700" onclick="confirmPick()">Confirm</button></span></div>`
 :taskMode?`<div class="pickbar"><span>${taskSelIds.size} selected</span><span><button class="chip" onclick="taskMode=false;render()">Cancel</button> <button class="chip" onclick="moveSel('${iso(TODAY)}')">Today</button> <button class="chip" onclick="taskDateSheet()">Date…</button></span></div>`:'';
-return {head:bar+`<div class="chips">${['All',...Object.keys(L)].map(k=>`<button class="chip ${filt==k?'on':''}" onclick="filt='${k}';render()">${k!='All'?`<span class="dot" style="background:${col(k)}"></span>`:''}${tl(k)}</button>`).join('')}</div>
-<div class="pad" style="padding-top:0;padding-bottom:0"><div class="row" style="margin-bottom:2px"><span class="sub">Sort</span><select class="sortsel" onchange="sortBy=S.sortBy=this.value;render()">${[['tag','Tag'],['date','Date'],['status','Status'],['name','Name']].map(([k,l])=>`<option value="${k}" ${sortBy==k?'selected':''}>${l}</option>`).join('')}</select>
-<select class="sortsel" onchange="planRange=this.value;render()">${[['all','All'],['week','One Week'],['month','One Month']].map(([k,l])=>`<option value="${k}" ${planRange==k?'selected':''}>${l}</option>`).join('')}</select>
-${pm?'':`<button class="chip ${showDone?'on':''}" onclick="showDone=!showDone;render()" title="Show completed">✓</button><button class="chip ${S.showInfo?'on':''}" onclick="S.showInfo=!S.showInfo;render()">Inf</button>`}</div></div>`, body:`<div class="pad">${list||'<div class="empty">No tasks here yet. Tap + to add one.</div>'}</div>`}}
+return {head:bar+`<div class="chips">${['All',...Object.keys(L)].map(k=>`<button class="chip ${filt==k?'on':''}" data-tag="${esc(k)}" onclick="filt=this.dataset.tag;render()">${k!='All'?`<span class="dot" style="background:${col(k)}"></span>`:''}${esc(tl(k))}</button>`).join('')}</div>
+<div class="pad" style="padding-top:0;padding-bottom:0"><div class="row" style="margin-bottom:2px">
+<select class="sortsel" onchange="S.taskView=this.value;persist();render()">${[['full','Full overview'],['week','One Week'],['month','One Month']].map(([k,l])=>`<option value="${k}" ${tv==k?'selected':''}>${l}</option>`).join('')}</select>
+<select class="sortsel" onchange="sortBy=S.sortBy=this.value;persist();render()">${[['tag','Tag'],['date','Date'],['status','Status'],['name','Name']].map(([k,l])=>`<option value="${k}" ${sortBy==k?'selected':''}>${l}</option>`).join('')}</select>
+${pm?'':`<button class="chip ${showDone?'on':''}" onclick="showDone=!showDone;render()" title="Show completed">✓</button><button class="chip ${S.showInfo?'on':''}" onclick="S.showInfo=!S.showInfo;persist();render()">Inf</button>`}</div></div>`, body:`<div class="pad">${list||'<div class="empty">No tasks here yet. Tap + to add one.</div>'}</div>`}}
+function toggleSection(name){S.collapsedSections=S.collapsedSections||{};S.collapsedSections[name]=!S.collapsedSections[name];persist();render()}
 
 /* ================== VIEW: NOTES ================== */
-function vNotes(){const vis=n=>showHold||!n.hold,tg=nTags().filter(t=>(!nSel.size||nSel.has(t))&&notes.some(n=>n.tag==t&&vis(n)));
+function noteTagOrdered(){const all=nTags();const ord=S.noteTagOrder||[];const out=[...ord.filter(t=>all.includes(t)),...all.filter(t=>!ord.includes(t))];return out}
+function toggleNoteTag(t){nSel.has(t)?nSel.delete(t):nSel.add(t);render()}
+function toggleTagMenu(){noteTagMenuOpen=!noteTagMenuOpen;render()}
+function clearNoteTags(){nSel=new Set();render()}
+function selectAllNoteTags(){nSel=new Set(nTags());render()}
+function vNotes(){const vis=n=>showHold||!n.hold,tagList=noteTagOrdered(),tg=tagList.filter(t=>(!nSel.size||nSel.has(t))&&notes.some(n=>n.tag==t&&vis(n)));
 const row=(n,dp,L)=>`<div class="note ${n.hold?'held':''} ${noteSelIds.has(n.id)?'sel':''} ${noteDragOn?'dragmode':''}" data-nid="${n.id}" style="margin-left:${Math.min(dp,4)*18}px" onpointerdown="npDown(${n.id})" onpointerup="npUp()" onpointerleave="npUp()" onpointercancel="npUp()" oncontextmenu="return false" onclick="noteClick(${n.id})">${noteDragOn?`<span class="gh2" data-nh="${n.id}" role="button" aria-label="Drag note" title="Drag to move" onclick="event.stopPropagation()">\u283F</span>`:''}<span class="bl">${noteMode?(noteSelIds.has(n.id)?'☑':'☐'):(dp?'◦':'•')}</span><span>${esc(n.t)}</span>${n.hold?`<span class="hi" title="On hold">${pauseIcon(14)}</span>`:''}</div>`+L.filter(c=>c.parent==n.id).sort((a,b)=>b.ts-a.ts).map(c=>row(c,dp+1,L)).join('');
 const sec=tg.map(t=>{const L=notes.filter(n=>n.tag==t&&vis(n)),ids=new Set(L.map(n=>n.id)),roots=L.filter(n=>!n.parent||!ids.has(n.parent)).sort((a,b)=>b.ts-a.ts);
 return `<div class="card" data-tag="${esc(t)}"><h3 class="nth" data-t="${esc(t)}" onclick="newNoteIn(this.dataset.t)">${esc(t)} <span class="sub">${L.length}</span></h3>${roots.map(n=>row(n,0,L)).join('')}</div>`}).join('');
 const bar=noteMode?`<div class="pickbar"><span>${noteSelIds.size} selected</span><span><button class="chip" onclick="noteMode=false;render()">Cancel</button> <button class="chip" style="font-weight:700" onclick="copyNotes()">Copy</button> <button class="chip" style="font-weight:700;color:#E5484D" onclick="deleteSelected()">Delete all selected</button></span></div>`:'';
-return {head:bar+`<div class="chips">${nTags().map(t=>`<button class="chip ${nSel.has(t)?'on':''}" onclick="nSel.has('${t}')?nSel.delete('${t}'):nSel.add('${t}');render()">${esc(t)}</button>`).join('')}<button class="chip ${showHold?'on':''}" onclick="showHold=!showHold;render()">Show on hold</button><button class="chip ${noteDragOn?'on':''}" onclick="noteDragOn=!noteDragOn;noteMode=false;render()" aria-label="Drag mode" title="Drag notes">⋮⋮</button></div>`, body:`<div class="pad">${sec||'<div class="empty">No notes to show. Tap + to add one.</div>'}${noteDragOn?'<div class="sd" style="text-align:center">Drag mode is on: press and hold the \u283F handle, then drag a note onto a tag to move it, or onto the middle of another note to indent it. Swipe anywhere else to scroll.</div>':''}</div>`}}
-function noteMenu(i){const n=notes.find(x=>x.id==i);D={kind:'note',id:i};
+const cnt=nSel.size;
+const tagBtn=`<div class="cdd" style="position:relative"><button class="chip ${cnt?'on':''}" onclick="event.stopPropagation();toggleTagMenu()">Tags${cnt?' ('+cnt+')':' ▾'}</button>${noteTagMenuOpen?`<div class="cmenu" style="min-width:220px">${tagList.map(t=>`<label class="crow"><input type="checkbox" data-nt="${esc(t)}" ${nSel.has(t)?'checked':''} onchange="toggleNoteTag(this.dataset.nt)"><span class="dot" style="background:#6B7587"></span>${esc(t)}</label>`).join('')}<div class="row" style="padding:6px 10px;margin:0"><button class="chip" onclick="selectAllNoteTags()">All</button><button class="chip" onclick="clearNoteTags()">Clear</button></div></div>`:''}</div>`;
+return {head:bar+`<div class="chips">${tagBtn}<button class="chip ${showHold?'on':''}" onclick="showHold=!showHold;render()">On hold</button><button class="chip ${noteDragOn?'on':''}" onclick="noteDragOn=!noteDragOn;noteMode=false;render()" aria-label="Drag mode" title="Drag notes">⋮⋮</button></div>`, body:`<div class="pad">${sec||'<div class="empty">No notes to show. Tap + to add one.</div>'}${noteDragOn?'<div class="sd" style="text-align:center">Drag mode is on: press and hold the \u283F handle, then drag a note onto a tag to move it, or onto the middle of another note to indent it. A red border means "top level". Swipe anywhere else to scroll.</div>':''}</div>`}}
+function noteMenu(i){const n=notes.find(x=>x.id==i);if(!n)return;D={kind:'note',id:i};
 sheet(`<div class="sub">${esc(n.tag)}${n.hold||tagHold.has(n.tag)?' · on hold':''}</div><textarea id="nedit" style="min-height:90px;margin-top:6px">${esc(n.t)}</textarea><div class="sub" style="margin:-4px 0 10px">Edit directly. Changes are saved when you tap outside.</div>
-<div class="opts"><button class="opt" onclick="close_();openForm('task',null,notes.find(x=>x.id==${i}).t,null,${i})">✓<span>Task</span></button><button class="opt" onclick="close_();openForm('event',null,notes.find(x=>x.id==${i}).t,null,${i})">▦<span>Event</span></button><button class="opt" onclick="holdNote(${i})">${n.hold?playIcon(26):pauseIcon(26)}<span>${n.hold?'Resume':'On hold'}</span></button><button class="opt" style="color:#E5484D" onclick="discard(${i})">✕<span>Discard</span></button></div>`)}
+<div class="opts"><button class="opt" onclick="close_();openForm('task',null,notes.find(x=>x.id==${i}).t,null,${i})">✓<span>Task</span></button><button class="opt" onclick="close_();openForm('event',null,notes.find(x=>x.id==${i}).t,null,${i})">▦<span>Event</span></button><button class="opt" onclick="holdNote(${i})">${n.hold?playIcon(26):pauseIcon(26)}<span>${n.hold?'Resume':'On hold'}</span></button><button class="opt" style="color:#E5484D" onclick="discard(${i})">✕<span>Discard</span></button></div>
+<div class="row" style="margin-top:8px"><button class="chip" onclick="indentNote(${i})">↳ Indent under…</button><button class="chip" onclick="outdentNote(${i})">↰ Outdent</button><button class="chip" onclick="moveNoteTag(${i})">→ Move to tag…</button></div>`)}
+function indentNote(i){const n=notes.find(x=>x.id==i);if(!n)return;const same=notes.filter(x=>x.tag==n.tag&&x.id!=i&&x.parent==(n.parent||null));if(!same.length)return toast('No sibling note to indent under');const sn=snapState();D={kind:'note-pick',id:i};
+sheet(`<h2>Indent under</h2><div class="sd">Pick the note that should be the parent.</div>${same.map(p=>`<button class="btn alt delopt" data-pid="${p.id}" onclick="doIndent(${i},this.dataset.pid)"><b>${esc(p.t)}</b></button>`).join('')}`)}
+function doIndent(i,pid){const sn=snapState(),n=notes.find(x=>x.id==i),p=notes.find(x=>x.id==+pid);if(!n||!p)return;n.parent=p.id;n.tag=p.tag;close_();render();toast('Indented under '+p.t,undoTo(sn))}
+function outdentNote(i){const sn=snapState(),n=notes.find(x=>x.id==i);if(!n||!n.parent)return toast('Already at top level');const p=notes.find(x=>x.id==n.parent);n.parent=p?p.parent||null:null;if(p)n.tag=p.tag;close_();render();toast('Moved up one level',undoTo(sn))}
+function moveNoteTag(i){const n=notes.find(x=>x.id==i);if(!n)return;D={kind:'note-pick',id:i};const sn=snapState();
+sheet(`<h2>Move to tag</h2>${nTags().map(t=>`<button class="btn alt delopt" data-tag="${esc(t)}" onclick="doMoveNoteTag(${i},this.dataset.tag)"><b>${esc(t)}</b></button>`).join('')}`)}
+function doMoveNoteTag(i,tag){const sn=snapState(),n=notes.find(x=>x.id==i);if(!n)return;n.tag=tag;n.parent=null;notes.forEach(q=>{if(q.parent==i)q.tag=tag});close_();render();toast('Moved to '+tag,undoTo(sn))}
 function discard(i){const k=notes.findIndex(x=>x.id==i),n=notes.splice(k,1)[0];notes.forEach(x=>{if(x.parent==i)x.parent=n.parent||null});close_();render();toast('Note discarded',()=>{notes.splice(k,0,n);render()})}
 function allOn(d){return tasks.filter(t=>t.date==iso(d))}
 function blkT(e,k){const rc=isRecEv(e);let bt=tasks.filter(t=>tagVis(t)&&t.blk==e.id&&(!rc||!k||t.date==k));
@@ -816,7 +855,9 @@ async function renameTag(old,nw){nw=(nw||'').trim();if(!nw||nw==old||old=='Uncat
   catch(x){applyTagRename(nw,old);render();settingsSheet();syncFail(x);toast('Could not rename the list in Google – name restored')}}
 function setTagColor(k,v){S.tagColors=S.tagColors||{};S.tagColors[k]=v;render();settingsSheet()}
 function resetTagColor(k){if(S.tagColors)delete S.tagColors[k];render();settingsSheet()}
-function settingsSheet(){const old=$('#panel').scrollTop,ck=(arr,on,fn)=>arr.map(c=>`<label class="crow"><input type="checkbox" ${on(c)?'checked':''} onchange="${fn}('${c}',this)"><span class="dot" style="background:${CAL[c]}"></span>${esc(c)}</label>`).join('');
+function renameNoteTag(old,nw){nw=(nw||'').trim();if(!nw||nw==old)return settingsSheet();if(nTags().includes(nw))return toast('A note tag called "'+nw+'" already exists');const sn=snapState();notes.forEach(n=>{if(n.tag==old)n.tag=nw});if(nSel.has(old)){nSel.delete(old);nSel.add(nw)}if(S.noteTagOrder){const i=S.noteTagOrder.indexOf(old);if(i>=0)S.noteTagOrder[i]=nw}persist();render();settingsSheet();toast('Note tag renamed',undoTo(sn))}
+function moveNoteTagOrder(tag,dir){const all=noteTagOrdered();const i=all.indexOf(tag);if(i<0)return;const j=i+dir;if(j<0||j>=all.length)return;const a=[...all];a[i]=a[j];a[j]=tag;S.noteTagOrder=a;persist();settingsSheet()}
+function settingsSheet(){const old=$('#panel').scrollTop,ck=(arr,on,fn)=>arr.map(c=>`<label class="crow"><input type="checkbox" ${on(c)?'checked':''} data-cal="${esc(c)}" onchange="${fn}(this.dataset.cal,this)"><span class="dot" style="background:${CAL[c]}"></span>${esc(c)}</label>`).join('');
 sheet(`<h2>Settings</h2>
 <div class="sec"><div class="sh">Calendar view</div><div class="sd">Time range shown on the Day tab</div>
 <div class="row"><select style="flex:1;margin:0" onchange="setS('start',+this.value)">${hrOpts(S.start,0,22)}</select><span>to</span><select style="flex:1;margin:0" onchange="setS('end',+this.value)">${hrOpts(S.end,1,24)}</select></div>
@@ -833,6 +874,7 @@ ${S.sumMode=='selected'?`<div class="calset">${ck(calActive(),c=>S.sumCals.inclu
 <div class="sec"><div class="sh">Reminders</div><div class="sd">Event reminders are saved in Google Calendar, which shows and sends them. Tempo sends no notifications of its own.</div></div>
 <div class="sec"><div class="sh">Location search</div><div class="sd">Optional Google Places API key (enable Places API (New) and billing, restrict the key to this site). Without it you can still type locations by hand.</div><input placeholder="API key" value="${esc(S.placesKey||'')}" onchange="S.placesKey=this.value.trim();persist()"></div>
 <div class="sec"><div class="sh">Google account</div><div class="sd">${_token?'Signed in. The login is remembered on this device until the token expires (about 1 hour).':'Not signed in.'}</div><div class="row"><button class="chip" onclick="signOut()">Sign out</button></div></div>
+<div class="sec"><div class="sh">Note tags</div><div class="sd">Rename tags (updates all notes, filters and backup) and set the display order on the Notes tab.</div>${noteTagOrdered().map((t,i,arr)=>`<div class="tcrow"><span class="dot" style="background:#6B7587"></span><input class="tcn" type="text" data-old="${esc(t)}" value="${esc(t)}" onchange="renameNoteTag(this.dataset.old,this.value)" aria-label="Note tag name" style="min-width:0;flex:1"><button class="chip" data-mv="${esc(t)}" data-dir="-1" onclick="moveNoteTagOrder(this.dataset.mv,-1)" ${i==0?'disabled':''}>↑</button><button class="chip" data-mv="${esc(t)}" data-dir="1" onclick="moveNoteTagOrder(this.dataset.mv,1)" ${i==arr.length-1?'disabled':''}>↓</button></div>`).join('')}</div>
 <div class="sec"><div class="sh">Notes backup</div><div class="sd">Saved as a readable Markdown file. Backup overwrites the same file on Google Drive.</div>
 <div class="row"><button class="chip" onclick="backupNow()">Backup Now</button><button class="chip" onclick="restoreFromDrive()">Restore from Drive</button><button class="chip" onclick="downloadMd()">Download .md file</button></div></div>
 <button class="btn" onclick="close_()">Done</button>`);$('#panel').scrollTop=old}
@@ -847,7 +889,7 @@ function places(){return ['City Library, Main St 1','Smile Clinic, Main St 4','C
 function ic(s){return s=='⚠️'?'<span class="ex">⚠️</span>':s}
 function evVis(d){return evOn(d).filter(e=>!calHide.has(e.cal))}
 function calMenuHtml(){const act=calActive(),n=act.length,sh=act.filter(c=>!calHide.has(c)).length;
-return `<div class="cdd"><button class="chip ${sh<n?'on':''}" onclick="calOpen=!calOpen;tkOpen=false;render()">Cal ${sh}/${n} ▾</button>${calOpen?`<div class="cmenu">${act.map(c=>`<label class="crow"><input type="checkbox" ${calHide.has(c)?'':'checked'} onchange="toggleCal('${c}')"><span class="dot" style="background:${CAL[c]}"></span>${esc(c)}</label>`).join('')}<label class="crow"><input type="checkbox" ${S.holidays?'checked':''} onchange="S.holidays=this.checked;render()"><span class="dot" style="background:#9AA3B2"></span>Danish holidays</label></div>`:''}</div>`}
+return `<div class="cdd"><button class="chip ${sh<n?'on':''}" onclick="calOpen=!calOpen;tkOpen=false;render()">Cal ${sh}/${n} ▾</button>${calOpen?`<div class="cmenu">${act.map(c=>`<label class="crow"><input type="checkbox" data-cal="${esc(c)}" ${calHide.has(c)?'':'checked'} onchange="toggleCal(this.dataset.cal)"><span class="dot" style="background:${CAL[c]}"></span>${esc(c)}</label>`).join('')}<label class="crow"><input type="checkbox" ${S.holidays?'checked':''} onchange="S.holidays=this.checked;render()"><span class="dot" style="background:#9AA3B2"></span>Danish holidays</label></div>`:''}</div>`}
 function toggleCal(c){calHide.has(c)?calHide.delete(c):calHide.add(c);render()}
 function startChg(){const ns=$('#fs').value,fe=$('#fe');if(!ns||!fe.value){F.s=ns;return}
 let dur=hh(fe.value)-hh(F.s||ns);if(!(dur>0))dur=1;F.s=ns;const e=Math.min(hh(ns)+dur,23.98);fe.value=t24(e);F.e=fe.value}
@@ -908,8 +950,9 @@ redraw();toast('Filled in from your voice input. Check and save.')}
 function pauseIcon(z){return `<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="currentColor" style="color:var(--ink)" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>`}
 function playIcon(z){return `<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="currentColor" style="color:var(--ink)" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>`}
 function tl(x){return x=='Uncategorized'?'N/C':x}
-function persist(){try{localStorage.setItem('tempo.v1',JSON.stringify({S,calOff:[...calOff],findOff:[...findOff],notes}))}catch(e){}}
-function loadState(){try{const o=JSON.parse(localStorage.getItem('tempo.v1')||'null');if(o){Object.assign(S,o.S||{});calOff=new Set(o.calOff||[]);findOff=new Set(o.findOff||[]);if(Array.isArray(o.notes))notes=o.notes}}catch(e){}
+function persist(){try{localStorage.setItem('tempo.v1',JSON.stringify({S,calOff:[...calOff],findOff:[...findOff],notes,nSel:[...nSel],sortBy}))}catch(e){}}
+function loadState(){try{const o=JSON.parse(localStorage.getItem('tempo.v1')||'null');if(o){Object.assign(S,o.S||{});calOff=new Set(o.calOff||[]);findOff=new Set(o.findOff||[]);if(Array.isArray(o.notes))notes=o.notes;if(Array.isArray(o.nSel))nSel=new Set(o.nSel);if(o.sortBy)sortBy=o.sortBy}}catch(e){}
+S.collapsedSections=S.collapsedSections||{};S.noteTagOrder=S.noteTagOrder||[];S.tagColors=S.tagColors||{};S.holidays=!!S.holidays;S.placesKey=S.placesKey||'';S.taskView=S.taskView||'full';
 notes.forEach(n=>{if(n.ts<1e9)n.ts=Date.now()-n.ts*36e5});applyTheme()}
 function logMove(t,nd,nt){const od=t.date;if(!od||(od==nd&&t.time==nt))return;
 if((od<iso(TODAY)&&t.p<2)||(t.hist&&t.hist.length))(t.hist=t.hist||[]).push('Moved from '+dl(od)+(t.time!=null?' '+fmt(t.time):'')+' to '+(nd?dl(nd):'unplanned')+(nt!=null?' '+fmt(nt):'')+' (changed '+dl(iso(TODAY))+')')}
@@ -949,22 +992,27 @@ function undoTo(s){return()=>{const o=JSON.parse(s);tasks=o.tasks;events=o.event
 function ndStart(el,x,y){const h=el.closest('.note[data-nid]');if(!h)return;ndState={id:+h.dataset.nid,x0:x,y0:y,g:null,tgt:null,on:false,el:h,y:y,x:x,lastNote:null}}
 function ndAuto(){const s=ndState;if(!s||!s.on)return;if(s.y<90)scrollBy(0,-10);else if(s.y>innerHeight-110)scrollBy(0,10);ndHit(s.x,s.y);requestAnimationFrame(ndAuto)}
 function ndHit(x,y){const s=ndState;if(!s||!s.on)return;
-s.g.style.top=Math.max(4,y-44)+'px';document.querySelectorAll('.drop').forEach(q=>q.classList.remove('drop'));let tgt=null,lbl='Release to cancel';
+s.g.style.top=Math.max(4,y-44)+'px';document.querySelectorAll('.drop,.drop-top').forEach(q=>q.classList.remove('drop','drop-top'));let tgt=null,lbl='Release to cancel',kind='';
 const el=document.elementFromPoint(x,y),nr=el&&el.closest('.note[data-nid]'),cd=el&&el.closest('.card[data-tag]');
 if(nr&&+nr.dataset.nid!=s.id){
   const r=nr.getBoundingClientRect(),f=(y-r.top)/Math.max(1,r.height),nid=+nr.dataset.nid;
-  if(f>=.25&&f<=.75||s.lastNote===nid&&f>=.1&&f<=.9){tgt={type:'note',id:nid};s.lastNote=nid;nr.classList.add('drop');const pn=notes.find(q=>q.id==nid);lbl='Indent under: '+(pn?pn.t:'')}
+  if(f>=.2&&f<=.8||s.lastNote===nid&&f>=.1&&f<=.9){tgt={type:'note',id:nid};s.lastNote=nid;nr.classList.add('drop');const pn=notes.find(q=>q.id==nid);lbl='Indent under: '+(pn?pn.t:'');kind='indent'}
+  else if(f<.2){tgt={type:'note-before',id:nid};nr.classList.add('drop-top');lbl='Move above: '+(notes.find(q=>q.id==nid)||{}).t;kind='outdent'}
   else s.lastNote=null}
 else if(nr){s.lastNote=null}
-else if(cd){s.lastNote=null;tgt={type:'tag',tag:cd.dataset.tag};cd.classList.add('drop');lbl='Move to: '+cd.dataset.tag}
-else s.lastNote=null;
-s.tgt=tgt;const sm=s.g.querySelector('small');if(sm)sm.textContent=lbl}
+else if(cd){s.lastNote=null;tgt={type:'tag',tag:cd.dataset.tag};cd.classList.add('drop');lbl='Move to: '+cd.dataset.tag;kind='tag'}
+else{s.lastNote=null;if(y<80){tgt={type:'top'};lbl='Move to top level';kind='top'}}
+s.tgt=tgt;const g=s.g;if(g){g.dataset.kind=kind||'';const sm=g.querySelector('small');if(sm)sm.textContent=lbl}}
 function ndMove(x,y){const s=ndState;if(!s)return;s.x=x;s.y=y;
 if(!s.on){if(Math.hypot(x-s.x0,y-s.y0)<8)return;const n=notes.find(q=>q.id==s.id);if(!n){ndState=null;return}s.on=true;const g=document.createElement('div');g.className='ghost on nd';const b=document.createElement('b');b.textContent=n.t;b.style.cssText='overflow:hidden;text-overflow:ellipsis';const sm=document.createElement('small');g.appendChild(b);g.appendChild(sm);document.body.appendChild(g);s.g=g;document.body.classList.add('nd-active');if(s.el)s.el.classList.add('ndrag');if(navigator.vibrate)navigator.vibrate(10);requestAnimationFrame(ndAuto)}
 ndHit(x,y)}
-function ndEnd(){const s=ndState;if(!s)return;ndState=null;document.body.classList.remove('nd-active');if(!s.on)return;s.g.remove();if(s.el)s.el.classList.remove('ndrag');document.querySelectorAll('.drop').forEach(q=>q.classList.remove('drop'));dragJust=true;setTimeout(()=>{dragJust=false},350);if(!s.tgt)return;
-const sn=snapState(),n=notes.find(q=>q.id==s.id),ds=[];let st=[n.id];while(st.length){const c=st.pop();notes.filter(q=>q.parent==c).forEach(q=>{ds.push(q.id);st.push(q.id)})}
-if(s.tgt.type=='note'){const p=notes.find(q=>q.id==s.tgt.id);if(!p||ds.includes(p.id))return;n.parent=p.id;n.tag=p.tag;toast('Indented under another note',undoTo(sn))}else{n.parent=null;n.tag=s.tgt.tag;toast('Moved to '+n.tag,undoTo(sn))}
+function ndEnd(){const s=ndState;if(!s)return;ndState=null;document.body.classList.remove('nd-active');if(!s.on)return;s.g.remove();if(s.el)s.el.classList.remove('ndrag');document.querySelectorAll('.drop,.drop-top').forEach(q=>q.classList.remove('drop','drop-top'));dragJust=true;setTimeout(()=>{dragJust=false},350);if(!s.tgt)return;
+const sn=snapState(),n=notes.find(q=>q.id==s.id);if(!n)return;const ds=[];let st=[n.id];while(st.length){const c=st.pop();notes.filter(q=>q.parent==c).forEach(q=>{ds.push(q.id);st.push(q.id)})}
+if(s.tgt.type=='note'){const p=notes.find(q=>q.id==s.tgt.id);if(!p||ds.includes(p.id))return;n.parent=p.id;n.tag=p.tag;toast('Indented under another note',undoTo(sn))}
+else if(s.tgt.type=='note-before'){const p=notes.find(q=>q.id==s.tgt.id);if(!p||ds.includes(p.id))return;n.parent=p.parent||null;n.tag=p.tag;toast('Moved to top level in '+n.tag,undoTo(sn))}
+else if(s.tgt.type=='tag'){n.parent=null;n.tag=s.tgt.tag;toast('Moved to '+n.tag,undoTo(sn))}
+else if(s.tgt.type=='top'){n.parent=null;toast('Moved to top level',undoTo(sn))}
+else return;
 notes.forEach(q=>{if(ds.includes(q.id))q.tag=n.tag});render()}
 function closeX(){if(typeof voiceRec!=='undefined'&&voiceRec){voiceCancel();return}close_()}
 async function startApp(){
@@ -1031,7 +1079,8 @@ const _hol={};
 function holidays(y){if(_hol[y])return _hol[y];const E=easter(y),o=n=>iso(add(E,n)),l=[[y+'-01-01','Nytårsdag'],[o(-3),'Skærtorsdag'],[o(-2),'Langfredag'],[o(0),'Påskedag'],[o(1),'2. påskedag']];if(y<=2023)l.push([o(26),'Store bededag']);l.push([o(39),'Kristi himmelfartsdag'],[o(49),'Pinsedag'],[o(50),'2. pinsedag'],[y+'-12-25','Juledag'],[y+'-12-26','2. juledag']);return _hol[y]=l.map(([k,t],i)=>({id:-(y*100+i+1),t,cal:'Danish holidays',day:k,endDay:k,s:0,e:24,allDay:true,rec:'none',hol:true}))}
 function holOn(d){if(!S.holidays)return[];const k=iso(d);return holidays(d.getFullYear()).filter(h=>h.day==k)}
 function tkMenuHtml(){const tg=Object.keys(L),n=tg.length,sh=tg.filter(t=>!tkHide.has(t)).length;
-  return `<div class="cdd"><button class="chip ${sh<n?'on':''}" onclick="tkOpen=!tkOpen;calOpen=false;render()">Tasks ${sh}/${n} ▾</button>${tkOpen?`<div class="cmenu">${tg.map(t=>`<label class="crow"><input type="checkbox" ${tkHide.has(t)?'':'checked'} onchange="tkHide.has(this.dataset.t)?tkHide.delete(this.dataset.t):tkHide.add(this.dataset.t);render()" data-t="${esc(t)}"><span class="dot" style="background:${col(t)}"></span>${esc(tl(t))}</label>`).join('')}</div>`:''}</div>`}
+  return `<div class="cdd"><button class="chip ${sh<n?'on':''}" onclick="tkOpen=!tkOpen;calOpen=false;render()">Tasks ${sh}/${n} ▾</button>${tkOpen?`<div class="cmenu">${tg.map(t=>`<label class="crow"><input type="checkbox" data-t="${esc(t)}" ${tkHide.has(t)?'':'checked'} onchange="toggleTkHide(this.dataset.t)"><span class="dot" style="background:${col(t)}"></span>${esc(tl(t))}</label>`).join('')}</div>`:''}</div>`}
+function toggleTkHide(t){tkHide.has(t)?tkHide.delete(t):tkHide.add(t);render()}
 function locSug(){const raw=$('#fl').value.trim(),q=raw.toLowerCase(),box=$('#lsug');clearTimeout(locT);if(!q){box.innerHTML='';return}
   const local=()=>[...new Set([...events.map(e=>e.loc).filter(Boolean),...places()])].filter(p=>p.toLowerCase().includes(q)&&p.toLowerCase()!=q).slice(0,4);
   const show=(r,hint)=>{box.innerHTML=r.map(p=>`<button class="sug" data-v="${esc(p)}" onclick="F.loc=this.dataset.v;$('#fl').value=F.loc;$('#lsug').innerHTML=''">📍 ${esc(p)}</button>`).join('')+(hint?`<div class="sub" style="padding:4px 8px">${hint}</div>`:'')};
@@ -1180,11 +1229,13 @@ if(o){
       <button class="chip" onclick="pendEvEdit=null;close_()">Cancel</button>`);
     return;
   }
-  Object.assign(o,v);updateCalendarEvent(o);
+  Object.assign(o,v);evP=updateCalendarEvent(o);
 }else{ev={id:id++,...v};events.push(ev);evP=createCalendarEvent(ev)}
 if(!ad){const pt=($('#fnewt')||{}).value;if(pt&&pt.trim())(F.newTasks=F.newTasks||[]).push({t:pt.trim(),tag:($('#fnewtag')||{}).value||Object.keys(L)[0]})}
 const fresh=ad?[]:(F.newTasks||[]).filter(n=>n.tag).map(n=>({id:id++,t:n.t,tag:n.tag,icon:'',p:0,date:ev.day,time:null,blk:null,rec:'none',sid:null,occ:null,due:null,desc:'',hist:[]}));fresh.forEach(x=>tasks.unshift(x));
-assignTasksToEvent(ev,ad?[]:[...F.tasks,...fresh.map(x=>x.id)],evP,fresh)}
+assignTasksToEvent(ev,ad?[]:[...F.tasks,...fresh.map(x=>x.id)],evP,fresh);
+  if(evP){evP.catch(e=>toast('Sync failed: '+e.message))}
+}
 else addNotes(t,tag);
 if(F.from){const fn=notes.find(n=>n.id==F.from);notes.forEach(n=>{if(fn&&n.parent==fn.id)n.parent=fn.parent||null});notes=notes.filter(n=>n.id!=F.from)}
 close_();synced(k=='note'?(lastN>1?lastN+' notes created':'Note saved'):'Saved & synced to Google '+(k=='task'?'Tasks':'Calendar')+msg+(F.from?' · note removed':''),undoTo(sn0));render()}
@@ -1193,8 +1244,8 @@ async function applyEventEdit(mode){
   const p=pendEvEdit;pendEvEdit=null;if(!p)return;
   const o=events.find(x=>x.id==p.id);if(!o){close_();render();return}
   Object.assign(o,p.v);
-  close_();
-  await updateCalendarEvent(o,mode);
+  close_();render();
+  try{await updateCalendarEvent(o,mode)}catch(e){toast('Save failed: '+e.message);return}
   if(!p.v.allDay){
     const fresh=p.F_newTasks.filter(n=>n.tag).map(n=>({id:id++,t:n.t,tag:n.tag,icon:'',p:0,date:o.day,time:null,blk:null,rec:'none',sid:null,occ:null,due:null,desc:'',hist:[]}));
     fresh.forEach(x=>tasks.unshift(x));
@@ -1205,7 +1256,7 @@ async function applyEventEdit(mode){
 }
 /* ================== DELETE (with 3-choice dialog for repeating) ================== */
 let curOcc=null,pendingDel=[],delTimer=null;
-function commitDeletes(){clearTimeout(delTimer);const q=pendingDel;pendingDel=[];q.forEach(f=>f())}
+function commitDeletes(){clearTimeout(delTimer);const q=pendingDel;pendingDel=[];q.forEach(f=>{try{f()}catch(e){console.error('delete failed',e)}})}
 function queueDelete(fns){pendingDel.push(...fns);clearTimeout(delTimer);delTimer=setTimeout(commitDeletes,6500)}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')commitDeletes()});
 function del(){const k=F.kind;
@@ -1297,7 +1348,7 @@ $('#panel').addEventListener('click',e=>{
   if(e.target.closest('.grab')&&isOpen())close_();
 });
 $('#fab').onclick=plusMenu;
-document.addEventListener('click',e=>{if(calOpen&&!e.target.closest('.cdd')){calOpen=false;render()}});
+document.addEventListener('click',e=>{if(calOpen&&!e.target.closest('.cdd')){calOpen=false;render()}if(noteTagMenuOpen&&!e.target.closest('.cdd')){noteTagMenuOpen=false;render()}});
 let dragT=null,dragY0=0;
 document.addEventListener('touchstart',e=>{const el=e.target.closest('[data-dk]');if(el&&view=='today'&&!isOpen())dragStart(el,e.touches[0].clientY)},{passive:true});
 document.addEventListener('touchmove',e=>{if(dragState){e.preventDefault();dragMove(e.touches[0].clientY)}else if(Math.abs(e.touches[0].clientY-dragY0)>10)clearTimeout(dragT)},{passive:false});
