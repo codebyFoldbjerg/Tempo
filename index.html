@@ -172,7 +172,6 @@ body.task-compact .task .t b{font-size:13.5px;line-height:1.25}
 .mbar.sp{background:none;visibility:hidden}.mbt{display:block;height:13px;position:absolute;left:0;top:0;z-index:3;font-style:normal;padding-left:5px;overflow:hidden;text-overflow:ellipsis;width:calc(var(--len)*100% + (var(--len) - 1)*8px);color:inherit;text-shadow:none}
 .task.virt,.adev.virt,.pill.virt{border-style:dashed;opacity:.85}.task.virt .st{font-size:15px}
 .sy,.st,.tchip .sy,.pill .sy{text-decoration:none!important}.done .sy{text-decoration:none!important;opacity:1}.tgn{color:color-mix(in srgb,var(--c) 78%,var(--ink));font-weight:700}.tcrow input.tcn{background:transparent;border:1px solid var(--line);border-radius:8px;padding:4px 8px;color:inherit;font:inherit}
-/* ===== Nye/ændrede regler (Tempo-opdatering) ===== */
 .note .nc{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .note.drop-under{outline:3px solid #14A38B;outline-offset:-3px;background:color-mix(in srgb,#14A38B 16%,transparent);border-radius:8px}
 .note.drop-above::before,.note.drop-below::after{content:"";position:absolute;left:0;right:0;height:3px;background:#2F6FED;border-radius:3px}
@@ -419,7 +418,7 @@ async function fetchTasks(){
   return out;
 }
 
-/* ================== WRITE (med kalender-fix) ================== */
+/* ================== WRITE (kalender-fix) ================== */
 async function createCalendarEvent(e){
   try{const r=await googleRequest('POST','https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(calIds[e.cal]||'primary')+'/events',eventToGoogle(e));e.gid=r.id}catch(x){syncFail(x)}
   return e;
@@ -438,7 +437,7 @@ async function updateCalendarEvent(e,mode){
           try{const m=await googleRequest('GET',base+'/'+master);if(m&&m.recurrence)patch.recurrence=m.recurrence}catch(_){}
         }
         const r=await googleRequest('PATCH',base+'/'+master,patch);
-        if(r&&r.id){e.gid=r.id;}
+        if(r&&r.id)e.gid=r.id;
         e.rid=master;
       }else if(mode==='this'){
         if(!e.gid){syncFail(new Error('Missing occurrence id for single-instance edit in '+e.cal));return e}
@@ -620,6 +619,7 @@ function dummyTasks(){
     {id:8,t:'Reply to landlord',     tag:'Home',  icon:'',   p:0,date:day(-2),time:null,blk:null,rec:'none'}
   ];
 }
+
 /* ================== GLOBAL STATE ================== */
 function loadSeedNotes(){
   return [
@@ -642,7 +642,9 @@ const TODAY=new Date();TODAY.setHours(0,0,0,0);
 const dl=s=>P(s).toLocaleDateString('en',{weekday:'short',day:'numeric',month:'short'});
 let cur=new Date(TODAY),id=100,tt,queued=0;
 let notes=loadSeedNotes();
-let calOff=new Set(),findOff=new Set(),noteMode=false,noteSelIds=new Set(),showHold=false,tagHold=new Set(),lpT=null,lpFired=false,dragState=null,dragJust=false,lastN=1,noteDragOn=false,taskMode=false,taskSelIds=new Set(),ndState=null,restoreList=[],calHide=new Set(),calOpen=false,S={target:6,start:6,end:24,theme:'system',sumMode:'visible',sumCals:[],planStart:null,planEnd:null,goal:75,tagColors:{},ahead:0,showInfo:true,taskPreset:'all',taskCollapsed:{},noteTagOrder:[],noteTagRename:{}},monMode='events',pickMode=false,pickSel=new Set(),pickBack='today',wkMode='events',view='today',filt='All',showDone=false,picked=new Set(),nSel=new Set(),filtQ='',filtObj=null,nFilterOpen=false,F={},D={};
+let calOff=new Set(),findOff=new Set(),noteMode=false,noteSelIds=new Set(),showHold=false,tagHold=new Set(),lpT=null,lpFired=false,dragState=null,dragT=null,dragY0=0,dragJust=false,lastN=1,noteDragOn=false,taskMode=false,taskSelIds=new Set(),ndState=null,restoreList=[],calHide=new Set(),calOpen=false,tkOpen=false,tkHide=new Set(),locT=null,locCtl=null,findLast=null,pendMove=null,pendEvEdit=null,curOcc=null,pendingDel=[],delTimer=null,voiceRec=null;
+let S={target:6,start:6,end:24,theme:'system',sumMode:'visible',sumCals:[],planStart:null,planEnd:null,goal:75,tagColors:{},ahead:0,showInfo:true,taskPreset:'all',taskCollapsed:{},noteTagOrder:[],noteTagRename:{}};
+let monMode='events',pickMode=false,pickSel=new Set(),pickBack='today',wkMode='events',view='today',filt='All',showDone=false,picked=new Set(),nSel=new Set(),filtQ='',filtObj=null,nFilterOpen=false,F={},D={};
 const col=t=>(S.tagColors&&S.tagColors[t])||L[t]||'#6B7587',CAL_ADJ={'#8e24aa':'#9A1FA6','#b39ddb':'#9F8CF2'},ec=e=>{if(e.hol)return '#9AA3B2';const c=CAL[e.cal]||'#4285F4';return CAL_ADJ[c.toLowerCase()]||c};
 const nTags=()=>[...new Set(['General',...notes.map(n=>n.tag)])].sort();
 const fmt=h=>{const H=Math.floor(h),m=Math.round((h-H)*60);return H+':'+String(m).padStart(2,'0')};
@@ -661,13 +663,12 @@ function synced(m,u){if(!navigator.onLine){queued++;updSyn();toast('Offline: sav
 addEventListener('offline',updSyn);addEventListener('online',()=>{queued=0;updSyn();toast('Back online: all changes synced')});
 function nav(){const n=[['today','◔','Day'],['week','▦','Week'],['month','▤','Month'],['tasks','✓','Tasks'],['notes','✎','Notes']];
 $('#nav').innerHTML=n.map(([k,i,l])=>`<button class="${view==k?'on':''}" onclick="go('${k}')"><span>${i}</span>${l}</button>`).join('')}
-function go(v){taskMode=false;noteMode=false;calOpen=false;tkOpen=false;if(pickMode)return toast('Confirm or cancel your selection first');view=v;window.scrollTo(0,0);render()}
+function go(v){taskMode=false;noteMode=false;calOpen=false;tkOpen=false;nFilterOpen=false;if(pickMode)return toast('Confirm or cancel your selection first');view=v;window.scrollTo(0,0);render()}
 function shift(n){if(view=='today')cur=add(cur,n);else if(view=='week')cur=add(cur,7*n);else cur=new Date(cur.getFullYear(),cur.getMonth()+n,1);render()}
 function render(){
   persist();nav();updSyn();
   document.body.classList.toggle('task-compact',!S.showInfo);
   document.body.classList.toggle('task-info',!!S.showInfo);
-  /* Punkt 5: Today-overskrift venstrestillet som Week */
   const hdr=document.getElementById('appHeader');
   if(hdr)hdr.classList.toggle('today-head',view=='today');
   const cal=['today','week','month'].includes(view);let t,s='';
@@ -676,14 +677,12 @@ function render(){
   else if(view=='month')t=cur.toLocaleString('en',{month:'long',year:'numeric'});
   else t=view=='tasks'?'Tasks':'Notes';
   $('#ttl').textContent=t;$('#sub').textContent=s;$('#ttl').onclick=cal?dateSheet:null;$('#sum').innerHTML=sumHtml();$('#fab').style.display=pickMode?'none':'';
-  /* Gear vises kun på Today (uændret adfærd, blot i ny header) */
   $('#gear').style.display=view=='today'?'':'none';
   $('#navrow').innerHTML=cal?`<button class="nb" onclick="shift(-1)" aria-label="Previous">‹</button><button class="chip" onclick="cur=new Date(TODAY);render()">Today</button><button class="nb" onclick="shift(1)" aria-label="Next">›</button>${view=='today'||view=='week'||view=='month'?tkMenuHtml()+calMenuHtml():''}`:'';
   const v=({today:vDay,week:vWeek,month:vMonth,tasks:vTasks,notes:vNotes})[view]();
   $('#subhead').innerHTML=(v&&v.head)||'';
   $('#main').innerHTML=(v&&v.body)||'';
 }
-
 /* ================== VIEW: DAY ================== */
 function vDay(){const k=iso(cur),HS=S.start,HE=S.end,PX=54,allEv=evOn(cur),ev=allEv.filter(e=>!calHide.has(e.cal)&&!e.allDay).map(e=>evSpan(e,k)),ad=allEv.filter(e=>!calHide.has(e.cal)&&e.allDay).map(e=>evSpan(e,k)),dls=tasks.filter(t=>tagVis(t)&&t.due==k&&t.p<2),extra=allEv.filter(e=>calHide.has(e.cal)&&(e.day==k||isRecEv(e))).flatMap(e=>blkT(e,k).map(({t,s})=>({...t,time:s}))),tk=tkOn(cur),vo=futureOcc(1).filter(o=>o.date==k&&!inEv(o)),any=tk.filter(t=>t.time==null),tm=[...tk.filter(t=>t.time!=null),...extra,...vo.filter(o=>o.time!=null)].sort((a,b)=>a.time-b.time);let h='';
 for(let i=HS;i<HE;i++)h+=`<div class="hr"><small>${i}:00</small></div>`;
@@ -725,7 +724,6 @@ return{days:days.length?days:[0,1,2,3,4,5,6],win,busy:/busy|booked|full/.test(q)
 function match(d,f){if(d<TODAY||!f.days.includes(d.getDay()))return false;const k0=iso(d);if((f.from&&k0<f.from)||(f.to&&k0>f.to))return false;
 const o=evOn(d).map(e=>evSpan(e,iso(d))).filter(e=>!findOff.has(e.cal)&&!e.allDay&&e.s<f.win[1]&&e.e>f.win[0]);
 return f.busy?o.reduce((s,e)=>s+Math.min(e.e,f.win[1])-Math.max(e.s,f.win[0]),0)>=3:!o.length}
-/* Punkt 6: ⚠️-events øverst */
 function evWarn(e){return /⚠️/.test(e.t||'')||/⚠/.test(e.t||'')}
 function sortForMonth(list){return [...list].sort((a,b)=>(evWarn(b)?1:0)-(evWarn(a)?1:0)||(a.allDay?0:a.s)-(b.allDay?0:b.s)||a.t.localeCompare(b.t))}
 function vMonth(){const y=cur.getFullYear(),m=cur.getMonth(),n=new Date(y,m+1,0).getDate(),lead=(new Date(y,m,1).getDay()+6)%7,em=monMode=='events',slot={},rowLn={};
@@ -801,7 +799,6 @@ function vTasks(){
 <div class="pad" style="padding-top:0;padding-bottom:0"><div class="row" style="margin-bottom:2px">
 ${pm?'':`<button class="chip ${showDone?'on':''}" onclick="showDone=!showDone;render()" title="Show completed">✓ Done</button><button class="chip ${S.showInfo?'on':''}" onclick="S.showInfo=!S.showInfo;persist();render()">Inf</button>`}</div></div>`, body:`<div class="pad">${list||'<div class="empty">No tasks here yet. Tap + to add one.</div>'}</div>`}}
 function toggleTaskSection(n){S.taskCollapsed=S.taskCollapsed||{};S.taskCollapsed[n]=!S.taskCollapsed[n];persist();render()}
-
 /* ================== VIEW: NOTES ================== */
 function noteTagsOrdered(){
   const all=nTags();
@@ -882,13 +879,12 @@ function ndHit(x,y){
   const s=ndState;if(!s||!s.on)return;
   s.g.style.top=Math.max(4,y-44)+'px';
   document.querySelectorAll('.note.drop-under,.note.drop-above,.note.drop-below,.card.drop-tag').forEach(q=>q.classList.remove('drop-under','drop-above','drop-below','drop-tag'));
-  let tgt=null,lbl='Slip for at annullere',tgtEl=null;
+  let tgt=null,lbl='Slip for at annullere';
   const el=document.elementFromPoint(x,y),nr=el&&el.closest('.note[data-nid]'),cd=el&&el.closest('.card[data-tag]');
   if(nr&&+nr.dataset.nid!=s.id){
     const r=nr.getBoundingClientRect(),f=(y-r.top)/Math.max(1,r.height),nid=+nr.dataset.nid;
     let zone=f<0.25?'above':f>0.75?'below':'under';
     const pn=notes.find(q=>q.id==nid);
-    tgtEl=nr;
     tgt={type:'note',id:nid,zone};
     if(zone=='above'){nr.classList.add('drop-above');lbl='Sæt før: '+(pn?pn.t:'')}
     else if(zone=='below'){nr.classList.add('drop-below');lbl='Sæt efter: '+(pn?pn.t:'')}
@@ -896,7 +892,7 @@ function ndHit(x,y){
     s.lastZone=zone;
   }else if(nr){s.lastZone=null}
   else if(cd){
-    s.lastZone=null;tgt={type:'tag',tag:cd.dataset.tag};tgtEl=cd;cd.classList.add('drop-tag');lbl='Flyt til: '+cd.dataset.tag;
+    s.lastZone=null;tgt={type:'tag',tag:cd.dataset.tag};cd.classList.add('drop-tag');lbl='Flyt til: '+cd.dataset.tag;
   }else s.lastZone=null;
   s.tgt=tgt;
   const sm=s.g.querySelector('small');if(sm)sm.textContent=lbl;
@@ -1024,7 +1020,6 @@ const fb=()=>{const ta=document.createElement('textarea');ta.value=txt;document.
 if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(done,fb);else fb()}
 function addNotes(t,tag){const re=/^([-*•–—]|\d+[.)])\s+/,bl=t.split('\n').map(x=>x.trim()).filter(x=>re.test(x));lastN=1;
 if(bl.length>=2){lastN=bl.length;bl.forEach((x,i)=>notes.unshift({id:id++,t:x.replace(re,''),tag,ts:Date.now()-i}))}else notes.unshift({id:id++,t,tag,ts:Date.now()})}
-let dragT=null,dragY0=0;
 function dragStart(el,y){dragY0=y;clearTimeout(dragT);dragT=setTimeout(()=>{const dk=el.dataset.dk,tlEl=$('.tl');if(!tlEl)return;
 if(dk[0]=='u'){const t=tasks.find(x=>x.id==+dk.slice(1));if(!t)return;const g=document.createElement('div');g.className='ghost';document.body.appendChild(g);el.classList.add('dragging');dragState={el,k:dk,ghost:g,title:t.t,y,h:S.start,over:false};dragMove(y);dragAuto()}
 else{const r=el.getBoundingClientRect(),tr=tlEl.getBoundingClientRect(),ev=dk[0]=='e'&&events.find(x=>x.id==+dk.slice(1));dragState={el,k:dk,off:y-r.top,tl:tr,top:r.top-tr.top,dur:ev?ev.e-ev.s:null};el.classList.add('dragging')}
@@ -1103,6 +1098,22 @@ noteMode=false;noteSelIds=new Set();render();toast('Deleted '+ids.size+' note'+(
 function snapState(){return JSON.stringify({tasks,events,notes})}
 function undoTo(s){return()=>{const o=JSON.parse(s);tasks=o.tasks;events=o.events;notes=o.notes;render();if(isOpen()&&(D.kind=='task'||D.kind=='event'))sheet(detHtml())}}
 
+/* ================== REPEAT MOVE HELPERS (flyttes op, men defineres før brug) ================== */
+const isRep=t=>!!(t&&t.rec&&t.rec!='none'&&t.sid);
+function askRepeatMove(t,nd,nt,sn){pendMove={id:t.id,nd,nt,sn};sheet(`<h2>Move repeating task</h2><div class="sub" style="margin-bottom:12px">${esc(t.t)} → ${dl(nd)}${nt!=null?' at '+fmt(nt):''}<br>Change only this occurrence, or this and all following?</div><button class="btn alt" style="margin-bottom:8px" onclick="applyRepeatMove(0)">Only this occurrence</button><button class="btn" style="margin-bottom:8px" onclick="applyRepeatMove(1)">This and all following</button><button class="chip" onclick="close_()">Cancel</button>`)}
+function applyRepeatMove(all){const m=pendMove;pendMove=null;const t=m&&tasks.find(x=>x.id==m.id);if(!t){close_();render();return}
+  if(all){t.stime=null;if(m.nd!=t.date)t.occ=m.nd}
+  else if(m.nt!=t.time&&t.stime==null)t.stime=t.time;
+  planTask(t,m.nd,m.nt,t.blk);close_();render();synced(all?'Moved this and following':'Moved this occurrence only',undoTo(m.sn))}
+function askRepeatEventDrag(e,ns,ne,sn){
+  window._pendDrag={id:e.id,ns,ne,sn};
+  sheet(`<h2>Move repeating event</h2>
+    <div class="sd" style="margin:-2px 0 12px">${esc(e.t)} → ${fmt(ns)}–${fmt(ne)}</div>
+    <button class="btn alt delopt" onclick="applyRepeatEventDrag('this')"><b>Only this event</b><span>Change only this occurrence</span></button>
+    <button class="btn alt delopt" onclick="applyRepeatEventDrag('following')"><b>This and following events</b><span>The series is split here</span></button>
+    <button class="btn alt delopt" onclick="applyRepeatEventDrag('all')"><b>All events in the series</b><span>The whole series is updated</span></button>
+    <button class="chip" onclick="window._pendDrag=null;close_()">Cancel</button>`);
+}
 async function applyRepeatEventDrag(mode){
   const p=window._pendDrag;window._pendDrag=null;if(!p)return;
   const e=events.find(x=>x.id==p.id);if(!e){close_();render();return}
@@ -1169,7 +1180,6 @@ else body=`<div class="sub">Tag</div><div class="row">${chips(nTags(),F.tag,'F.t
 return `<h2>${ed?'Edit':'New'} ${k}</h2>${k=='note'?`<textarea id="ft" placeholder="${ttl}">${esc(F.t)}</textarea>`:`<input id="ft" placeholder="${ttl}" value="${esc(F.t)}">`}${body}
 <button class="btn" onclick="save()">${ed?'Save changes':'Add '+k}</button>${ed?'<button class="btn alt" style="margin-top:8px;width:100%;color:#E5484D" onclick="del()">Delete</button>':''}`}
 
-let pendEvEdit=null;
 function save(){const sn0=snapState();snap();const t=F.t.trim(),k=F.kind;if(!t)return toast('Add some text');let tag=F.tag,msg='';const nt=(F.nt||'').trim();if(k=='task'&&nt&&!L[nt]&&!F.okNew){sheet(`<h2>Create new category?</h2><div class="sd" style="margin-bottom:14px">"${esc(nt)}" does not exist yet. Adding this task also creates a new list "${esc(nt)}" in Google Tasks.</div><div class="row"><button class="btn alt" onclick="redraw()">Cancel</button><button class="btn" style="flex:1;width:auto" onclick="F.okNew=true;save()">Create and add</button></div>`);return}
 if(nt){tag=nt;if(k=='task'&&!L[nt]){L[nt]=PAL[Object.keys(L).length%4];createTaskList(nt);msg=' · new list "'+esc(nt)+'" created'}}
 if(k=='task'){const o=F.id&&tasks.find(x=>x.id==F.id),d=F.d||(F.rec!='none'?iso(TODAY):null),tm=d&&F.s?hh(F.s):null;
@@ -1211,8 +1221,8 @@ async function applyEventEdit(mode){
   synced('Saved ('+mode+') & synced to Google Calendar',undoTo(p.sn));
   render();
 }
+
 /* ================== DELETE ================== */
-let curOcc=null,pendingDel=[],delTimer=null;
 function commitDeletes(){clearTimeout(delTimer);const q=pendingDel;pendingDel=[];q.forEach(f=>f())}
 function queueDelete(fns){pendingDel.push(...fns);clearTimeout(delTimer);delTimer=setTimeout(commitDeletes,6500)}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')commitDeletes()});
@@ -1258,7 +1268,6 @@ function plusMenu(){sheet(`<h2>Create</h2><div class="opts">${[['event','Event',
 function ico(k){const p={event:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',task:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',note:'<path d="M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19z"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'}[k];
 return `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`}
 function micIcon(){return '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>'}
-let voiceRec=null;
 function voiceStart(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 if(!SR)return voiceType('Speech recognition is not supported here. Type what you want to add, or use your keyboard microphone.');
 let got=false;const r=new SR();r.lang='en-US';voiceRec=r;
