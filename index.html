@@ -1062,6 +1062,7 @@ function pauseIcon(z){return `<svg width="${z}" height="${z}" viewBox="0 0 24 24
 function playIcon(z){return `<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="currentColor" style="color:var(--ink)" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>`}
 function tl(x){return x=='Uncategorized'?'N/C':x}
 function persist(){try{localStorage.setItem('tempo.v1',JSON.stringify({S,calOff:[...calOff],findOff:[...findOff],notes}))}catch(e){}}
+function applyTheme(){const r=document.documentElement;S.theme=='system'?r.removeAttribute('data-theme'):r.setAttribute('data-theme',S.theme)}
 function loadState(){try{const o=JSON.parse(localStorage.getItem('tempo.v1')||'null');if(o){Object.assign(S,o.S||{});calOff=new Set(o.calOff||[]);findOff=new Set(o.findOff||[]);if(Array.isArray(o.notes))notes=o.notes}}catch(e){}
 notes.forEach(n=>{if(n.ts<1e9)n.ts=Date.now()-n.ts*36e5});applyTheme()}
 function logMove(t,nd,nt){const od=t.date;if(!od||(od==nd&&t.time==nt))return;
