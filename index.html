@@ -180,12 +180,12 @@ body.task-compact .task .m{font-size:11px;line-height:1.2;margin-top:1px}
 .task.virt,.adev.virt,.pill.virt{border-style:dashed;opacity:.85}.task.virt .st{font-size:15px}
 .sy,.st,.tchip .sy,.pill .sy{text-decoration:none!important}.done .sy{text-decoration:none!important;opacity:1}.tgn{color:color-mix(in srgb,var(--c) 78%,var(--ink));font-weight:700}.tcrow input.tcn{background:transparent;border:1px solid var(--line);border-radius:8px;padding:4px 8px;color:inherit;font:inherit}
 /* Month-fixes: weekend-tone + højere celler + plads til bundmenu */
-.cell.weekend{background:color-mix(in srgb,var(--ink) 5%,var(--card))!important}
-.cell.weekend.evm{background:color-mix(in srgb,var(--ink) 5%,var(--card))!important}
+.cell.weekend{background:color-mix(in srgb,var(--ink) 2.5%,var(--card))!important}
+.cell.weekend.evm{background:color-mix(in srgb,var(--ink) 2.5%,var(--card))!important}
 :root[data-theme="dark"] .cell.weekend,
-:root[data-theme="dark"] .cell.weekend.evm{background:color-mix(in srgb,var(--ink) 8%,var(--card))!important}
+:root[data-theme="dark"] .cell.weekend.evm{background:color-mix(in srgb,var(--ink) 4%,var(--card))!important}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .cell.weekend,
-:root:not([data-theme="light"]) .cell.weekend.evm{background:color-mix(in srgb,var(--ink) 8%,var(--card))!important}}
+:root:not([data-theme="light"]) .cell.weekend.evm{background:color-mix(in srgb,var(--ink) 4%,var(--card))!important}}
 .cell{min-height:70px}
 .cell.evm{min-height:92px}
 .monthgrid{padding-bottom:16px}
@@ -197,26 +197,26 @@ body{padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))!important}
 /* Month: højere celler + weekend-tone (vinder over alle tidligere .cell-regler) */
 .cell{aspect-ratio:auto!important;min-height:72px!important;height:auto!important}
 .cell.evm{aspect-ratio:auto!important;min-height:96px!important;height:auto!important}
-.cell.weekend{background:color-mix(in srgb,var(--ink) 5%,var(--card))!important}
-.cell.weekend.evm{background:color-mix(in srgb,var(--ink) 5%,var(--card))!important}
+.cell.weekend{background:color-mix(in srgb,var(--ink) 2.5%,var(--card))!important}
+.cell.weekend.evm{background:color-mix(in srgb,var(--ink) 2.5%,var(--card))!important}
 :root[data-theme="dark"] .cell.weekend,
-:root[data-theme="dark"] .cell.weekend.evm{background:color-mix(in srgb,var(--ink) 8%,var(--card))!important}
+:root[data-theme="dark"] .cell.weekend.evm{background:color-mix(in srgb,var(--ink) 4%,var(--card))!important}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .cell.weekend,
-:root:not([data-theme="light"]) .cell.weekend.evm{background:color-mix(in srgb,var(--ink) 8%,var(--card))!important}}
+:root:not([data-theme="light"]) .cell.weekend.evm{background:color-mix(in srgb,var(--ink) 4%,var(--card))!important}}
 body{padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))!important}
-/* Week: ryk tidspunkt + navn til venstre */
-.pill{padding-left:4px!important;padding-right:6px!important;column-gap:6px!important;grid-template-columns:48px 1fr!important}
-.pill.in{padding-left:4px!important;padding-right:6px!important;column-gap:6px!important;grid-template-columns:48px 1fr!important}
-.pill .pt{text-align:left!important}
+/* Week: tidspunkter højrejusteret, navn tættere på */
+.pill{padding-left:2px!important;padding-right:6px!important;column-gap:4px!important;grid-template-columns:44px 1fr!important}
+.pill.in{padding-left:2px!important;padding-right:6px!important;column-gap:4px!important;grid-template-columns:44px 1fr!important}
+.pill .pt{text-align:right!important;padding-right:2px}
 /* ===== Month + Week fixes ===== */
 .cell{aspect-ratio:auto!important;min-height:72px!important;height:auto!important}
 .cell.evm{aspect-ratio:auto!important;min-height:96px!important;height:auto!important}
-.cell.weekend{background:color-mix(in srgb,var(--ink) 5%,var(--card))!important}
-.cell.weekend.evm{background:color-mix(in srgb,var(--ink) 5%,var(--card))!important}
+.cell.weekend{background:color-mix(in srgb,var(--ink) 2.5%,var(--card))!important}
+.cell.weekend.evm{background:color-mix(in srgb,var(--ink) 2.5%,var(--card))!important}
 :root[data-theme="dark"] .cell.weekend,
-:root[data-theme="dark"] .cell.weekend.evm{background:color-mix(in srgb,var(--ink) 8%,var(--card))!important}
+:root[data-theme="dark"] .cell.weekend.evm{background:color-mix(in srgb,var(--ink) 4%,var(--card))!important}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .cell.weekend,
-:root:not([data-theme="light"]) .cell.weekend.evm{background:color-mix(in srgb,var(--ink) 8%,var(--card))!important}}
+:root:not([data-theme="light"]) .cell.weekend.evm{background:color-mix(in srgb,var(--ink) 4%,var(--card))!important}}
 body{padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))!important}
 .pill{padding-left:4px!important;padding-right:6px!important;column-gap:6px!important;grid-template-columns:48px 1fr!important}
 .pill.in{padding-left:4px!important;padding-right:6px!important;column-gap:6px!important;grid-template-columns:48px 1fr!important}
