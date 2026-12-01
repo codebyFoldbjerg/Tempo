@@ -21,7 +21,7 @@ box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:en
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0F141C;--card:#1A2230;--ink:#EAEEF5;--mute:#8F9AAE;--line:#2A3445;--acc:#EAEEF5;--onacc:#0F141C;--hl:#5A4A12;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#0F141C;--card:#1A2230;--ink:#EAEEF5;--mute:#8F9AAE;--line:#2A3445;--acc:#EAEEF5;--onacc:#0F141C;--hl:#5A4A12;color-scheme:dark}
 *{box-sizing:border-box;margin:0}html{scroll-padding-top:env(safe-area-inset-top,0px)}
-body{background:var(--bg);color:var(--ink);font:15px/1.4 "Bricolage Grotesque",system-ui,sans-serif;max-width:560px;margin:0 auto;padding-bottom:96px;min-height:100vh}
+body{background:var(--bg);color:var(--ink);font:15px/1.4 "Bricolage Grotesque",system-ui,sans-serif;max-width:560px;margin:0 auto;padding-bottom:calc(116px + env(safe-area-inset-bottom,0px));min-height:100vh}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 header{padding:14px 18px 6px;display:flex;justify-content:space-between;align-items:end}
@@ -31,7 +31,7 @@ h1{font-size:26px;font-weight:800;letter-spacing:-.02em}
 .sync i{width:8px;height:8px;border-radius:50%;background:#14A38B}
 .pad{padding:8px 16px}
 .card{background:var(--card);border-radius:18px;padding:14px;margin-bottom:12px;border:1px solid var(--line)}
-.nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:8px 6px calc(10px + env(safe-area-inset-bottom,0px));z-index:20}
+.nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:8px 6px calc(10px + env(safe-area-inset-bottom,0px));z-index:50;box-shadow:0 -2px 8px #0000000d}
 .nav button{display:flex;flex-direction:column;align-items:center;font-size:11px;color:var(--mute);gap:2px;min-width:52px}
 .nav button span{font-size:19px}.nav .on{color:var(--ink);font-weight:600}
 .fab{position:fixed;bottom:calc(78px + env(safe-area-inset-bottom,0px));right:max(18px,calc(50% - 262px));width:58px;height:58px;border-radius:20px;background:var(--acc);color:var(--onacc);font-size:30px;z-index:21;box-shadow:0 8px 24px #0003}
@@ -57,6 +57,7 @@ h1{font-size:26px;font-weight:800;letter-spacing:-.02em}
 .dayrow:first-child{border:0}.dn{width:42px;text-align:center;flex:none}.dn b{font-size:20px;display:block}
 .dn.today b{background:var(--acc);color:var(--onacc);border-radius:10px}
 .pill{display:block;font-size:13px;padding:4px 8px;border-radius:8px;margin-bottom:4px;background:color-mix(in srgb,var(--c) 16%,var(--card));border-left:3px solid var(--c)}
+.pill b{font-weight:600}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;padding:0 16px}
 .gh{font-size:11px;color:var(--mute);text-align:center}
 .cell{aspect-ratio:1/1.1;border-radius:12px;background:var(--card);border:1px solid var(--line);padding:4px;font-size:12px;display:flex;flex-direction:column;justify-content:space-between}
@@ -87,7 +88,7 @@ h3{font-size:15px;margin-bottom:4px}.note{cursor:pointer}.note:last-child{border
 .tk{height:26px;line-height:18px;background:color-mix(in srgb,var(--card) 88%,transparent)}
 .sl{display:block}.sl.done{text-decoration:line-through;opacity:.6}
 button.pill{width:100%;text-align:left;font:inherit;font-size:13px;color:inherit;display:block}.dn{cursor:pointer}
-.cell{aspect-ratio:1/1.5;justify-content:flex-start;gap:1px;padding:4px 3px;font-size:11px;text-align:left}.cell b{font-size:13px}.cell .sub{font-size:11px;white-space:nowrap}
+.cell{aspect-ratio:1/1.25;justify-content:flex-start;gap:1px;padding:3px 2px;font-size:10.5px;text-align:left;line-height:1.15}.cell b{font-size:12.5px;line-height:1.1}.cell .sub{font-size:10px;white-space:nowrap}
 .tchip button{font-size:12px;opacity:.6;margin-left:2px}
 .tk{border:2px dotted var(--c)}.tchip{border-style:dotted}
 .evbox{border-left:4px solid var(--c);background:color-mix(in srgb,var(--c) 14%,var(--card));border-radius:10px;margin-bottom:5px;padding:3px 0}
@@ -101,9 +102,10 @@ button.pill{width:100%;text-align:left;font:inherit;font-size:13px;color:inherit
 #subhead:empty{display:none}
 .cdd{position:relative}.cmenu{position:absolute;right:0;top:42px;z-index:30;min-width:180px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 8px 24px #0003}
 .crow{display:flex;align-items:center;gap:8px;padding:9px 10px;font-size:14px;cursor:pointer}.crow input{width:18px;margin:0}
-.cell.evm{aspect-ratio:auto;height:98px}.mev{display:block;width:100%;font-size:9.5px;line-height:13px;padding:0 3px;margin-top:1px;border-left:2px solid var(--c);background:color-mix(in srgb,var(--c) 20%,var(--card));border-radius:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cell .more{font-size:9.5px;line-height:13px;color:var(--mute);margin-top:1px;white-space:nowrap}
+.cell.evm{aspect-ratio:auto;height:auto;min-height:78px}.mev{display:block;width:100%;font-size:9px;line-height:12px;padding:0 2px;margin-top:1px;border-left:2px solid var(--c);background:color-mix(in srgb,var(--c) 20%,var(--card));border-radius:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell .more{font-size:9px;line-height:12px;color:var(--mute);margin-top:0;white-space:nowrap}
 .grid{grid-template-columns:repeat(7,minmax(0,1fr))}.cell{min-width:0;overflow:hidden}.cell .mev,.cell .more{max-width:100%}
+.monthgrid{margin-bottom:8px}
 .panel .btn:not(.alt){margin-top:22px}
 .adrow{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.adev{padding:6px 12px;border-radius:10px;font-size:13px;font-weight:600;text-align:left;background:color-mix(in srgb,var(--c) 22%,var(--card));border-left:4px solid var(--c)}
 .tchip.done,.tk.done,.pill.done,.sl.done{opacity:1;text-decoration:none}
@@ -148,7 +150,7 @@ body.task-compact .task .m{font-size:11px;line-height:1.2;margin-top:1px}
 .grab:active i{background:var(--mute)}
 .cell.today{outline:none;border:2px solid var(--ink)}.cell.today>b{background:var(--ink);color:var(--bg);border-radius:8px;padding:0 6px;align-self:flex-start}
 .hr{border-top-color:color-mix(in srgb,var(--line) 55%,transparent)}.now::before{content:"";position:absolute;left:-4px;top:-4px;width:9px;height:9px;border-radius:50%;background:#E5484D}.ev{border-radius:12px}
-.fab{width:54px;height:54px;border-radius:18px;font-size:28px;bottom:calc(86px + env(safe-area-inset-bottom,0px))}body{padding-bottom:116px}
+.fab{width:54px;height:54px;border-radius:18px;font-size:28px;bottom:calc(86px + env(safe-area-inset-bottom,0px))}body{padding-bottom:calc(116px + env(safe-area-inset-bottom,0px))}
 .pickbar{flex-wrap:wrap;gap:8px}
 .note.dragmode{touch-action:pan-y;cursor:default;outline:1px dashed var(--line);outline-offset:-1px}.note.ndrag{opacity:.35;transform:scale(.98);background:color-mix(in srgb,var(--ink) 8%,transparent);transition:opacity .12s,transform .12s}body.nd-active{user-select:none;-webkit-user-select:none;cursor:grabbing}.note.drop{outline:3px solid #2F6FED;outline-offset:-3px;background:color-mix(in srgb,#2F6FED 16%,transparent);border-radius:8px}.card.drop{outline:3px dashed #14A38B;outline-offset:-3px;background:color-mix(in srgb,#14A38B 10%,transparent)}.ghost.nd{display:flex;flex-direction:column;gap:2px;box-shadow:0 8px 24px #0005;padding:8px 14px;transform:scale(1.02)}.ghost.nd small{font-size:11.5px;font-weight:600;color:var(--mute);overflow:hidden;text-overflow:ellipsis}
 .opts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px;margin-top:8px}
@@ -157,7 +159,7 @@ body.task-compact .task .m{font-size:11px;line-height:1.2;margin-top:1px}
 .panel{position:relative}.panel h2{padding-right:44px}
 .xbtn{position:sticky;top:6px;float:right;z-index:5;width:34px;height:34px;margin:0 -4px 0 8px;border-radius:50%;background:var(--bg);color:var(--ink);border:1px solid var(--line);font-size:16px;line-height:1;display:grid;place-items:center}
 .tcrow{display:flex;align-items:center;gap:10px;padding:6px 0}.tcn{flex:1}.tcrow input[type=color]{width:46px;height:34px;padding:2px;margin:0;border-radius:10px;flex:none}
-.grid{gap:2px;padding:0 6px}.cell{padding:3px 2px;border-radius:8px}.mev{padding:0 2px;letter-spacing:-.01em}
+.grid{gap:2px;padding:0 4px}.cell{padding:2px 2px;border-radius:7px}.mev{padding:0 2px;letter-spacing:-.01em}
 .ev.short{padding:2px 8px;font-size:12px;line-height:18px;white-space:nowrap;text-overflow:ellipsis}.ev.short .sl{display:none}
 .done .tn{text-decoration:line-through;text-decoration-thickness:1px;opacity:1}
 .delopt{display:block;width:100%;text-align:left;margin:0 0 8px;padding:12px 14px}.delopt b{display:block}.delopt span{color:var(--mute);font-size:12.5px;font-weight:400}
@@ -168,9 +170,9 @@ body.task-compact .task .m{font-size:11px;line-height:1.2;margin-top:1px}
 .rembar{pointer-events:auto;display:flex;align-items:center;gap:8px;background:var(--acc);color:var(--onacc);border-radius:16px;padding:10px 12px;box-shadow:0 8px 24px #0004;max-width:560px;width:100%;margin:0 auto}
 .rembar .rt{flex:1;min-width:0}.rembar .rt b,.rembar .rt span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rembar .rt span{font-size:12px;opacity:.8}.rembar .chip{color:var(--ink);flex:none}
 .dayn{font-size:10px;opacity:.75;margin-left:4px;font-weight:500;white-space:nowrap}
-.cell.evm{overflow:visible}.mbar{display:block;flex:none;align-self:stretch;position:relative;z-index:1;height:13px;min-height:13px;margin:1px -3px 0;font-size:9.5px;line-height:13px;background:color-mix(in srgb,var(--c) 85%,var(--card));color:var(--ink);white-space:nowrap}
+.cell.evm{overflow:visible}.mbar{display:block;flex:none;align-self:stretch;position:relative;z-index:1;height:12px;min-height:12px;margin:1px -2px 0;font-size:9px;line-height:12px;background:color-mix(in srgb,var(--c) 85%,var(--card));color:var(--ink);white-space:nowrap}
 .mbar.mbs{margin-left:-1px;border-radius:7px 0 0 7px}.mbar.mbe{margin-right:-1px;border-radius:0 7px 7px 0}.mbar.mbs.mbe{border-radius:7px}.mbar.mbl{margin-left:-5px}.mbar.mbr{margin-right:-5px}
-.mbar.sp{background:none;visibility:hidden}.mbt{display:block;height:13px;position:absolute;left:0;top:0;z-index:3;font-style:normal;padding-left:5px;overflow:hidden;text-overflow:ellipsis;width:calc(var(--len)*100% + (var(--len) - 1)*8px);color:inherit;text-shadow:none}
+.mbar.sp{background:none;visibility:hidden}.mbt{display:block;height:12px;line-height:12px;position:absolute;left:0;top:0;z-index:3;font-style:normal;padding-left:4px;overflow:hidden;text-overflow:ellipsis;width:calc(var(--len)*100% + (var(--len) - 1)*8px);color:inherit;text-shadow:none}
 .task.virt,.adev.virt,.pill.virt{border-style:dashed;opacity:.85}.task.virt .st{font-size:15px}
 .sy,.st,.tchip .sy,.pill .sy{text-decoration:none!important}.done .sy{text-decoration:none!important;opacity:1}.tgn{color:color-mix(in srgb,var(--c) 78%,var(--ink));font-weight:700}.tcrow input.tcn{background:transparent;border:1px solid var(--line);border-radius:8px;padding:4px 8px;color:inherit;font:inherit}
 </style></head>
@@ -664,10 +666,10 @@ return {head:'', body:`<div class="pad">${(ad.length||dls.length||any.length||vo
 /* ================== VIEW: WEEK ================== */
 function vWeek(){let h='';const a=wk(cur),M=wkMode,fo=futureOcc(1);
 for(let i=0;i<7;i++){const d=add(a,i),k=iso(d),it=[];
-evOn(d).forEach(e0=>{const e=evSpan(e0,k),hid=calHide.has(e.cal),bt=(e.day==k||isRecEv(e))?blkT(e,k):[],pill=`<button class="pill" style="--c:${ec(e)}" onclick="detail('event',${e.id},'${k}')"><b>${e.allDay?'All day':fmt(e.s)}</b> ${esc(e.t)}${dayTag(e)}</button>`;
+evOn(d).forEach(e0=>{const e=evSpan(e0,k),hid=calHide.has(e.cal),bt=(e.day==k||isRecEv(e))?blkT(e,k):[],pill=`<button class="pill" style="--c:${ec(e)}" onclick="detail('event',${e.id},'${k}')">${e.allDay?'All day':fmt(e.s)} <b>${esc(e.t)}</b>${dayTag(e)}</button>`;
 if(hid){if(M!='events')bt.forEach(({t,s})=>it.push({t:s+.001,h:tpill(t,s,false)}))}
 else if(M=='both'){const inner=bt.map(({t,s})=>`<button class="pill in ${t.p==2?'done':''}" style="--c:${col(t.tag)}" onclick="detail('task',${t.id})"><b class="sy">${SY[t.p]}</b> ${fmt(s)} ${ic(t.icon)} <span class="tn">${esc(t.t)}</span></button>`).join('');
-it.push({t:e.allDay?-1:e.s,h:`<div class="evbox" style="--c:${ec(e)}"><button class="pill in" onclick="detail('event',${e.id},'${k}')"><b>${e.allDay?'All day':fmt(e.s)}</b> ${esc(e.t)}${dayTag(e)}</button>${inner}</div>`})}
+it.push({t:e.allDay?-1:e.s,h:`<div class="evbox" style="--c:${ec(e)}"><button class="pill in" onclick="detail('event',${e.id},'${k}')">${e.allDay?'All day':fmt(e.s)} <b>${esc(e.t)}</b>${dayTag(e)}</button>${inner}</div>`})}
 else if(M=='events')it.push({t:e.allDay?-1:e.s,h:pill});
 else bt.forEach(({t,s})=>it.push({t:s+.001,h:tpill(t,s,false)}))});
 if(M!='events')tkOn(d).forEach(t=>it.push({t:t.time??25,h:tpill(t,t.time,false)}));
@@ -695,7 +697,7 @@ let c='',cnt=0;for(let i=0;i<lead;i++)c+='<div></div>';
 for(let d=1;d<=n;d++){const dt=new Date(y,m,d),k0=iso(dt),h=hrs(evVis(dt)),a=allOn(dt).filter(tagVis),hit=filtObj&&match(dt,filtObj),vn=fo[k0]||0,sh=monMode=='hours'?h*9:(a.length+vn)*12;if(hit)cnt++;
 const evm=monMode=='events',ln=evm?(rowLn[Math.floor((lead+d-1)/7)]||0):0,elAll=evVis(dt).filter(e=>!(evm&&isMulti(e))),el=elAll.slice().sort((a,b)=>{const aw=/⚠️/.test(a.t)?0:1,bw=/⚠️/.test(b.t)?0:1;return aw-bw||a.s-b.s}),room=Math.max(1,4-ln),cap=el.length>room?Math.max(1,room-1):room,bars=evm?barsHtml(slot[k0],ln,k0):'',dd=tasks.filter(t=>tagVis(t)&&t.due==iso(dt)&&t.p<2).length;
 c+=`<button class="cell ${evm?'evm':''} ${hit?'hl':''} ${iso(dt)==iso(TODAY)?'today':''}" ${evm?(ln>2?`style="height:${98+(ln-2)*14}px"`:''):`style="background:color-mix(in srgb,#2F6FED ${Math.min(50,sh)}%,var(--card))"`} onclick="cur=new Date(${y},${m},${d});go('today')">${dd?`<i class="ddl">${'!'.repeat(dd)}</i>`:''}<b>${d}</b>${evm?bars+el.slice(0,cap).map(e=>`<span class="mev" style="--c:${ec(e)}">${esc(e.t)}</span>`).join('')+(el.length>cap?`<span class="more">+${el.length-cap} more</span>`:'')+(vn?`<span class="more">\u21BB ${vn}</span>`:''):`<span class="sub">${h?h.toFixed(1)+' h':'&nbsp;'}</span><span class="sub">${a.length||vn?(a.length?a.filter(t=>t.p==2).length+'/'+a.length:'')+(vn?' \u21BB'+vn:''):''}</span>`}</button>`}
-return {head:`<div class="chips"><button class="chip" onclick="findSheet()">Find time</button><button class="chip ${monMode=='hours'?'on':''}" onclick="monMode='hours';render()">Hours booked</button><button class="chip ${monMode=='tasks'?'on':''}" onclick="monMode='tasks';render()">Task load</button><button class="chip ${monMode=='events'?'on':''}" onclick="monMode='events';render()">Events</button>${filtQ?`<button class="chip" onclick="applyPreset(-1)">${esc(filtQ)} · ${cnt} days ✕</button>`:''}</div>`, body:`<div class="grid">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(x=>`<div class="gh">${x}</div>`).join('')}${c}</div>`}}
+return {head:`<div class="chips"><button class="chip" onclick="findSheet()">Find time</button><button class="chip ${monMode=='hours'?'on':''}" onclick="monMode='hours';render()">Hours booked</button><button class="chip ${monMode=='tasks'?'on':''}" onclick="monMode='tasks';render()">Task load</button><button class="chip ${monMode=='events'?'on':''}" onclick="monMode='events';render()">Events</button>${filtQ?`<button class="chip" onclick="applyPreset(-1)">${esc(filtQ)} · ${cnt} days ✕</button>`:''}</div>`, body:`<div class="grid monthgrid">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(x=>`<div class="gh">${x}</div>`).join('')}${c}</div>`}}
 const PRE=[{n:'Free work hours',d:'Mon–Fri',days:[1,2,3,4,5],win:[8,17]},{n:'Free weekend evenings',d:'Fri–Sun',days:[5,6,0],win:[18,23]},{n:'Free weekday dinners',d:'Mon–Fri',days:[1,2,3,4,5],win:[17,20]}];
 function dateSheet(){
   if(view=='week'){const y=cur.getFullYear();return sheet(`<h2>Go to week</h2><div class="row"><input id="gw" type="number" min="1" max="53" value="${wn(cur)}" style="width:90px"><input id="gy" type="number" min="1970" max="2100" value="${y}" style="width:110px"></div><button class="btn" onclick="goWeek()">Show</button>`)}
