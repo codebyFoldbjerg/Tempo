@@ -56,11 +56,12 @@ h1{font-size:26px;font-weight:800;letter-spacing:-.02em}
 .dayrow{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .dayrow:first-child{border:0}.dn{width:42px;text-align:center;flex:none}.dn b{font-size:20px;display:block}
 .dn.today b{background:var(--acc);color:var(--onacc);border-radius:10px}
-.pill{display:flex;align-items:flex-start;gap:6px;font-size:13px;padding:4px 8px;border-radius:8px;margin-bottom:4px;background:color-mix(in srgb,var(--c) 16%,var(--card));border-left:3px solid var(--c);text-align:left;line-height:1.35;white-space:normal;word-break:break-word}
-.pill>.pt{flex:none;min-width:44px;font-variant-numeric:tabular-nums;color:var(--mute)}
-.pill>.pn{flex:1;min-width:0}
+.pill{display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-items:start;font-size:13px;padding:4px 8px;border-radius:8px;margin-bottom:4px;background:color-mix(in srgb,var(--c) 16%,var(--card));border-left:3px solid var(--c);text-align:left;line-height:1.35;white-space:normal;word-break:break-word;width:100%}
+.pill .pt{font-size:12px;line-height:1.35;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;min-width:44px}
+.pill .pn{min-width:0}
 .pill b{font-weight:600}
-.pill .dayn{vertical-align:baseline;margin-left:2px;color:var(--mute);font-weight:500}
+.pill .dayn{margin-left:4px;color:var(--mute);font-weight:500;font-size:11.5px;white-space:nowrap}
+.pill.in{background:none;border:0;border-radius:0;margin:0;padding:3px 8px;display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-items:start;width:100%}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;padding:0 16px}
 .gh{font-size:11px;color:var(--mute);text-align:center}
 .cell{aspect-ratio:1/1.1;border-radius:12px;background:var(--card);border:1px solid var(--line);padding:4px;font-size:12px;display:flex;flex-direction:column;justify-content:space-between}
@@ -671,7 +672,7 @@ function vWeek(){let h='';const a=wk(cur),M=wkMode,fo=futureOcc(1);
 for(let i=0;i<7;i++){const d=add(a,i),k=iso(d),it=[];
 evOn(d).forEach(e0=>{const e=evSpan(e0,k),hid=calHide.has(e.cal),bt=(e.day==k||isRecEv(e))?blkT(e,k):[],pill=`<button class="pill" style="--c:${ec(e)}" onclick="detail('event',${e.id},'${k}')"><span class="pt">${e.allDay?'All day':fmt(e.s)}</span><span class="pn"><b>${esc(e.t)}</b>${dayTag(e)}</span></button>`;
 if(hid){if(M!='events')bt.forEach(({t,s})=>it.push({t:s+.001,h:tpill(t,s,false)}))}
-else if(M=='both'){const inner=bt.map(({t,s})=>`<button class="pill in ${t.p==2?'done':''}" style="--c:${col(t.tag)}" onclick="detail('task',${t.id})"><b class="sy">${SY[t.p]}</b> ${fmt(s)} ${ic(t.icon)} <span class="tn">${esc(t.t)}</span></button>`).join('');
+else if(M=='both'){const inner=bt.map(({t,s})=>`<button class="pill in ${t.p==2?'done':''}" style="--c:${col(t.tag)}" onclick="detail('task',${t.id})"><span class="pt"><b class="sy">${SY[t.p]}</b> ${fmt(s)}</span><span class="pn">${ic(t.icon)} <span class="tn">${esc(t.t)}</span></span></button>`).join('');
 it.push({t:e.allDay?-1:e.s,h:`<div class="evbox" style="--c:${ec(e)}"><button class="pill in" onclick="detail('event',${e.id},'${k}')"><span class="pt">${e.allDay?'All day':fmt(e.s)}</span><span class="pn"><b>${esc(e.t)}</b>${dayTag(e)}</span></button>${inner}</div>`})}
 else if(M=='events')it.push({t:e.allDay?-1:e.s,h:pill});
 else bt.forEach(({t,s})=>it.push({t:s+.001,h:tpill(t,s,false)}))});
@@ -743,7 +744,7 @@ function futureOcc(cv){const a=90;const lim=iso(add(TODAY,a)),td=iso(TODAY),out=
       if(tasks.some(x=>x.sid==t.sid&&x.occ==d))continue;
       out.push({v:1,base:t,t:t.t,tag:t.tag,icon:t.icon,time:t.time,date:d,rec:t.rec,rem:t.rem})}});
   return out.sort((x,y)=>x.date.localeCompare(y.date)||(x.time??25)-(y.time??25))}
-function vpill(o,cls){return `<button class="${cls} virt" style="--c:${col(o.tag)}" onclick="vDetail(${o.base.id},'${o.date}')" title="Projected from repeat rule">\u21BB ${o.time!=null?fmt(o.time)+' ':''}${ic(o.icon)} <span class="tn">${esc(o.t)}</span></button>`}
+function vpill(o,cls){return `<button class="${cls} virt" style="--c:${col(o.tag)}" onclick="vDetail(${o.base.id},'${o.date}')" title="Projected from repeat rule"><span class="pt">\u21BB ${o.time!=null?fmt(o.time):''}</span><span class="pn">${ic(o.icon)} <span class="tn">${esc(o.t)}</span></span></button>`}
 function vrow(o){return `<div class="task virt" style="--c:${col(o.tag)}" onclick="vDetail(${o.base.id},'${o.date}')"><span class="st" style="--c:${col(o.tag)}">\u21BB</span><div class="t"><b>${ic(o.icon)} ${esc(o.t)}</b><div class="m">Projected · ${dl(o.date)}${inEvTxt(o)} · <span class="tgn">${tl(o.tag)}</span></div></div></div>`}
 function vDetail(bid,date){const b=tasks.find(x=>x.id==bid);if(!b)return;
 sheet(`<div class="sub"><span class="dot" style="background:${col(b.tag)}"></span>${tl(b.tag)} list</div><h2>${ic(b.icon)} ${esc(b.t)}</h2><div class="sub" style="margin:-4px 0 8px">Projected from the repeat rule. Not created in Google Tasks yet.</div><div style="margin:0 0 8px">${bdg(b)}</div><div style="margin-bottom:12px">${dl(date)}${b.time!=null?' at '+fmt(b.time):''}</div><button class="btn alt" style="margin-bottom:8px" onclick="skipVirtual(${bid},'${date}')">Skip this occurrence</button><button class="btn" onclick="close_()">Close</button>`)}
@@ -829,7 +830,7 @@ if(view=='tasks'){const all=tasks.filter(t=>filt=='All'||t.tag==filt);return `<d
 if(view=='notes'){const tg=nSel.size?[...nSel]:nTags(),ns=notes.filter(n=>tg.includes(n.tag));return `<div>${ns.length} notes</div><div>${ns.filter(n=>n.hold).length} on hold</div>`}
 return ''}
 function tchip(t){return `<button class="tchip ${t.p==2?'done':''}" style="--c:${col(t.tag)}" onclick="detail('task',${t.id})"><b class="sy">${SY[t.p]}</b> ${ic(t.icon)} <span class="tn">${esc(t.t)}</span></button>`}
-function tpill(t,s,ind){return `<button class="pill t ${t.p==2?'done':''}" style="--c:${col(t.tag)}" onclick="detail('task',${t.id})">${ind&&t.blk?'↳ ':''}<b class="sy">${SY[t.p]}</b> ${s!=null?fmt(s)+' ':''}${ic(t.icon)} <span class="tn">${esc(t.t)}</span></button>`}
+function tpill(t,s,ind){return `<button class="pill t ${t.p==2?'done':''}" style="--c:${col(t.tag)}" onclick="detail('task',${t.id})"><span class="pt">${ind&&t.blk?'↳ ':''}<b class="sy">${SY[t.p]}</b> ${s!=null?fmt(s):''}</span><span class="pn">${ic(t.icon)} <span class="tn">${esc(t.t)}</span></span></button>`}
 const WD3=['sun','mon','tue','wed','thu','fri','sat'];
 function parseRule(r){r=(r||'').toLowerCase().trim();let un=null,days=null,m=r.match(/\s+until\s+(\d{4}-\d{2}-\d{2})$/);if(m){un=m[1];r=r.slice(0,m.index)}
   if(m=r.match(/\s+on\s+([a-z,\s]+)$/)){days=m[1].split(/[,\s]+/).filter(Boolean).map(x=>WD3.indexOf(x.slice(0,3))).filter(i=>i>=0);r=r.slice(0,m.index)}
