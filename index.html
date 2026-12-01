@@ -116,10 +116,13 @@ button.pill{width:100%;text-align:left;font:inherit;font-size:13px;color:inherit
 .task-compact .task .st{min-width:24px;min-height:24px;width:24px;height:24px;font-size:18px}
 .sechd::after{content:"";flex:1;height:0}
 .sechd .sub{font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--mute);text-transform:none}
-body.task-compact .task .m{display:none}
-body.task-compact .task{padding:2px 8px;margin-bottom:1px;gap:4px;border-radius:10px;box-shadow:0 0 0 1px var(--line)}
-body.task-compact .task .st{min-width:22px;min-height:22px;width:22px;height:22px;font-size:16px}
+/* Normal (Info OFF): kun titel + status, ingen metadata */
+body:not(.task-compact) .task .m{display:none}
+/* Kompakt med Info ON: vis metadata, men stram layout */
+body.task-compact .task{padding:3px 8px;margin-bottom:2px;gap:5px;border-radius:10px;box-shadow:0 0 0 1px var(--line)}
+body.task-compact .task .st{min-width:24px;min-height:24px;width:24px;height:24px;font-size:18px}
 body.task-compact .task .t b{font-size:13px;line-height:1.2}
+body.task-compact .task .m{font-size:11px;line-height:1.25}
 body.task-compact .sechd{margin:4px 0 2px;padding:3px 8px;font-size:10.5px}
 body.task-compact .pad{padding-top:4px;padding-bottom:4px}
 .gh{font-weight:700;color:var(--ink)}.cell{position:relative}.ddl{position:absolute;top:2px;right:3px;color:#E5484D;font-weight:800;font-size:13px;font-style:normal}
@@ -636,7 +639,7 @@ function nav(){const n=[['today','◔','Day'],['week','▦','Week'],['month','�
 $('#nav').innerHTML=n.map(([k,i,l])=>`<button class="${view==k?'on':''}" onclick="go('${k}')"><span>${i}</span>${l}</button>`).join('')}
 function go(v){taskMode=false;noteMode=false;calOpen=false;tkOpen=false;if(pickMode)return toast('Confirm or cancel your selection first');view=v;window.scrollTo(0,0);render()}
 function shift(n){if(view=='today')cur=add(cur,n);else if(view=='week')cur=add(cur,7*n);else cur=new Date(cur.getFullYear(),cur.getMonth()+n,1);render()}
-function render(){persist();nav();updSyn();document.body.classList.toggle('task-compact',!S.showInfo);const cal=['today','week','month'].includes(view);let t,s='';
+function render(){persist();nav();updSyn();document.body.classList.toggle('task-compact',!!S.showInfo);const cal=['today','week','month'].includes(view);let t,s='';
 if(view=='today'){t=iso(cur)==iso(TODAY)?'Today':cur.toLocaleDateString('en',{weekday:'long'});s=cur.toLocaleDateString('en',{day:'numeric',month:'long',year:'numeric'})}
 else if(view=='week'){const a=wk(cur),b=add(a,6);t='Week '+wn(cur);s=a.getDate()+' '+a.toLocaleString('en',{month:'short'})+' – '+b.getDate()+' '+b.toLocaleString('en',{month:'short'})}
 else if(view=='month')t=cur.toLocaleString('en',{month:'long',year:'numeric'});
