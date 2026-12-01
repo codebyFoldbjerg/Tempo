@@ -190,6 +190,37 @@ body.task-compact .task .m{font-size:11px;line-height:1.2;margin-top:1px}
 .cell.evm{min-height:92px}
 .monthgrid{padding-bottom:16px}
 body{padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))!important}
+/* Week: ryk tidspunkt + navn længere til venstre */
+.pill{padding-left:4px!important;padding-right:6px!important;column-gap:6px!important;grid-template-columns:52px 1fr!important}
+.pill.in{padding-left:4px!important;padding-right:6px!important;column-gap:6px!important;grid-template-columns:52px 1fr!important}
+.pill .pt{text-align:left!important}
+/* Month: højere celler + weekend-tone (vinder over alle tidligere .cell-regler) */
+.cell{aspect-ratio:auto!important;min-height:72px!important;height:auto!important}
+.cell.evm{aspect-ratio:auto!important;min-height:96px!important;height:auto!important}
+.cell.weekend{background:color-mix(in srgb,var(--ink) 5%,var(--card))!important}
+.cell.weekend.evm{background:color-mix(in srgb,var(--ink) 5%,var(--card))!important}
+:root[data-theme="dark"] .cell.weekend,
+:root[data-theme="dark"] .cell.weekend.evm{background:color-mix(in srgb,var(--ink) 8%,var(--card))!important}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .cell.weekend,
+:root:not([data-theme="light"]) .cell.weekend.evm{background:color-mix(in srgb,var(--ink) 8%,var(--card))!important}}
+body{padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))!important}
+/* Week: ryk tidspunkt + navn til venstre */
+.pill{padding-left:4px!important;padding-right:6px!important;column-gap:6px!important;grid-template-columns:48px 1fr!important}
+.pill.in{padding-left:4px!important;padding-right:6px!important;column-gap:6px!important;grid-template-columns:48px 1fr!important}
+.pill .pt{text-align:left!important}
+/* ===== Month + Week fixes ===== */
+.cell{aspect-ratio:auto!important;min-height:72px!important;height:auto!important}
+.cell.evm{aspect-ratio:auto!important;min-height:96px!important;height:auto!important}
+.cell.weekend{background:color-mix(in srgb,var(--ink) 5%,var(--card))!important}
+.cell.weekend.evm{background:color-mix(in srgb,var(--ink) 5%,var(--card))!important}
+:root[data-theme="dark"] .cell.weekend,
+:root[data-theme="dark"] .cell.weekend.evm{background:color-mix(in srgb,var(--ink) 8%,var(--card))!important}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .cell.weekend,
+:root:not([data-theme="light"]) .cell.weekend.evm{background:color-mix(in srgb,var(--ink) 8%,var(--card))!important}}
+body{padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))!important}
+.pill{padding-left:4px!important;padding-right:6px!important;column-gap:6px!important;grid-template-columns:48px 1fr!important}
+.pill.in{padding-left:4px!important;padding-right:6px!important;column-gap:6px!important;grid-template-columns:48px 1fr!important}
+.pill .pt{text-align:left!important}
 </style></head>
 <body>
 <div id="topbar">
@@ -711,7 +742,7 @@ const fo={};futureOcc(1).forEach(o=>fo[o.date]=(fo[o.date]||0)+1);
 let c='',cnt=0;for(let i=0;i<lead;i++)c+='<div></div>';
 for(let d=1;d<=n;d++){const dt=new Date(y,m,d),k0=iso(dt),h=hrs(evVis(dt)),a=allOn(dt).filter(tagVis),hit=filtObj&&match(dt,filtObj),vn=fo[k0]||0,sh=monMode=='hours'?h*9:(a.length+vn)*12;if(hit)cnt++;
 const evm=monMode=='events',ln=evm?(rowLn[Math.floor((lead+d-1)/7)]||0):0,elAll=evVis(dt).filter(e=>!(evm&&isMulti(e))),el=elAll.slice().sort((a,b)=>{const aw=/⚠️/.test(a.t)?0:1,bw=/⚠️/.test(b.t)?0:1;return aw-bw||a.s-b.s}),room=Math.max(1,4-ln),cap=el.length>room?Math.max(1,room-1):room,bars=evm?barsHtml(slot[k0],ln,k0):'',dd=tasks.filter(t=>tagVis(t)&&t.due==iso(dt)&&t.p<2).length;
-const isWeekend=[0,6].includes(dt.getDay());c+=`<button class="cell ${evm?'evm':''} ${hit?'hl':''} ${iso(dt)==iso(TODAY)?'today':''} ${isWeekend?'weekend':''}" ${evm?(ln>2?`style="height:${98+(ln-2)*14}px"`:''):`style="background:color-mix(in srgb,#2F6FED ${Math.min(50,sh)}%,var(--card))"`} onclick="cur=new Date(${y},${m},${d});go('today')">${dd?`<i class="ddl">${'!'.repeat(dd)}</i>`:''}<b>${d}</b>${evm?bars+el.slice(0,cap).map(e=>`<span class="mev" style="--c:${ec(e)}">${esc(e.t)}</span>`).join('')+(el.length>cap?`<span class="more">+${el.length-cap} more</span>`:'')+(vn?`<span class="more">\u21BB ${vn}</span>`:''):`<span class="sub">${h?h.toFixed(1)+' h':'&nbsp;'}</span><span class="sub">${a.length||vn?(a.length?a.filter(t=>t.p==2).length+'/'+a.length:'')+(vn?' \u21BB'+vn:''):''}</span>`}</button>`}
+const isWeekend=[0,6].includes(dt.getDay());c+=`<button class="cell ${evm?'evm':''} ${hit?'hl':''} ${iso(dt)==iso(TODAY)?'today':''} ${isWeekend?'weekend':''}" ${evm?'':`style="background:color-mix(in srgb,#2F6FED ${Math.min(50,sh)}%,var(--card))"`} onclick="cur=new Date(${y},${m},${d});go('today')">${dd?`<i class="ddl">${'!'.repeat(dd)}</i>`:''}<b>${d}</b>${evm?bars+el.slice(0,cap).map(e=>`<span class="mev" style="--c:${ec(e)}">${esc(e.t)}</span>`).join('')+(el.length>cap?`<span class="more">+${el.length-cap} more</span>`:'')+(vn?`<span class="more">\u21BB ${vn}</span>`:''):`<span class="sub">${h?h.toFixed(1)+' h':'&nbsp;'}</span><span class="sub">${a.length||vn?(a.length?a.filter(t=>t.p==2).length+'/'+a.length:'')+(vn?' \u21BB'+vn:''):''}</span>`}</button>`}
 return {head:`<div class="chips"><button class="chip" onclick="findSheet()">Find time</button><button class="chip ${monMode=='hours'?'on':''}" onclick="monMode='hours';render()">Hours booked</button><button class="chip ${monMode=='tasks'?'on':''}" onclick="monMode='tasks';render()">Task load</button><button class="chip ${monMode=='events'?'on':''}" onclick="monMode='events';render()">Events</button>${filtQ?`<button class="chip" onclick="applyPreset(-1)">${esc(filtQ)} · ${cnt} days ✕</button>`:''}</div>`, body:`<div class="grid monthgrid">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(x=>`<div class="gh">${x}</div>`).join('')}${c}</div>`}}
 const PRE=[{n:'Free work hours',d:'Mon–Fri',days:[1,2,3,4,5],win:[8,17]},{n:'Free weekend evenings',d:'Fri–Sun',days:[5,6,0],win:[18,23]},{n:'Free weekday dinners',d:'Mon–Fri',days:[1,2,3,4,5],win:[17,20]}];
 function dateSheet(){
