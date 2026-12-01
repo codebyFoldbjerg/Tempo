@@ -117,7 +117,7 @@ button.pill{width:100%;text-align:left;font:inherit;font-size:13px;color:inherit
 .sechd::after{content:"";flex:1;height:0}
 .sechd .sub{font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--mute);text-transform:none}
 body.task-compact .task .m{display:none}
-body.task-compact .task{padding:3px 10px;margin-bottom:3px;gap:6px}
+body.task-compact .task{padding:3px 10px;margin-bottom:3px;gap:6px;box-shadow:0 0 0 1px var(--line)}
 body.task-compact .task .st{min-width:28px;min-height:28px;width:28px;height:28px;font-size:20px}
 body.task-compact .task .t b{font-size:13.5px;line-height:1.25}
 .gh{font-weight:700;color:var(--ink)}.cell{position:relative}.ddl{position:absolute;top:2px;right:3px;color:#E5484D;font-weight:800;font-size:13px;font-style:normal}
@@ -780,8 +780,7 @@ const bar=pm?`<div class="pickbar"><span>Select tasks (${pickSel.size})</span><s
 return {head:bar+`<div class="chips">${['All',...Object.keys(L)].map(k=>`<button class="chip ${filt==k?'on':''}" data-tag="${esc(k)}" onclick="filt=this.dataset.tag;render()">${k!='All'?`<span class="dot" style="background:${col(k)}"></span>`:''}${esc(tl(k))}</button>`).join('')}</div>
 <div class="pad" style="padding-top:0;padding-bottom:0"><div class="row" style="margin-bottom:2px">
 <select class="sortsel" onchange="S.taskView=this.value;persist();render()">${[['full','Full overview'],['week','One Week'],['month','One Month']].map(([k,l])=>`<option value="${k}" ${tv==k?'selected':''}>${l}</option>`).join('')}</select>
-<select class="sortsel" onchange="sortBy=S.sortBy=this.value;persist();render()">${[['tag','Tag'],['date','Date'],['status','Status'],['name','Name']].map(([k,l])=>`<option value="${k}" ${sortBy==k?'selected':''}>${l}</option>`).join('')}</select>
-${pm?'':`<button class="chip ${showDone?'on':''}" onclick="showDone=!showDone;render()" title="Show completed">✓</button><button class="chip ${S.showInfo?'on':''}" onclick="S.showInfo=!S.showInfo;persist();render()">Inf</button>`}</div></div>`, body:`<div class="pad">${list||'<div class="empty">No tasks here yet. Tap + to add one.</div>'}</div>`}}
+${pm?'':`<button class="chip ${showDone?'on':''}" onclick="showDone=!showDone;render()" title="Show completed">✓</button><button class="chip ${S.showInfo?'on':''}" onclick="S.showInfo=!S.showInfo;persist();render()" title="Compact task list">Info</button>`}</div></div>`, body:`<div class="pad">${list||'<div class="empty">No tasks here yet. Tap + to add one.</div>'}</div>`}}
 function toggleSection(name){S.collapsedSections=S.collapsedSections||{};S.collapsedSections[name]=!S.collapsedSections[name];persist();render()}
 
 /* ================== VIEW: NOTES ================== */
