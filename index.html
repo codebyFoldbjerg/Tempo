@@ -56,9 +56,11 @@ h1{font-size:26px;font-weight:800;letter-spacing:-.02em}
 .dayrow{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .dayrow:first-child{border:0}.dn{width:42px;text-align:center;flex:none}.dn b{font-size:20px;display:block}
 .dn.today b{background:var(--acc);color:var(--onacc);border-radius:10px}
-.pill{display:block;font-size:13px;padding:4px 8px;border-radius:8px;margin-bottom:4px;background:color-mix(in srgb,var(--c) 16%,var(--card));border-left:3px solid var(--c);text-align:left;line-height:1.35;white-space:normal;word-break:break-word}
+.pill{display:flex;align-items:flex-start;gap:6px;font-size:13px;padding:4px 8px;border-radius:8px;margin-bottom:4px;background:color-mix(in srgb,var(--c) 16%,var(--card));border-left:3px solid var(--c);text-align:left;line-height:1.35;white-space:normal;word-break:break-word}
+.pill>.pt{flex:none;min-width:44px;font-variant-numeric:tabular-nums;color:var(--mute)}
+.pill>.pn{flex:1;min-width:0}
 .pill b{font-weight:600}
-.pill .dayn{vertical-align:baseline;margin-left:2px}
+.pill .dayn{vertical-align:baseline;margin-left:2px;color:var(--mute);font-weight:500}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;padding:0 16px}
 .gh{font-size:11px;color:var(--mute);text-align:center}
 .cell{aspect-ratio:1/1.1;border-radius:12px;background:var(--card);border:1px solid var(--line);padding:4px;font-size:12px;display:flex;flex-direction:column;justify-content:space-between}
@@ -93,7 +95,7 @@ button.pill{width:100%;text-align:left;font:inherit;font-size:13px;color:inherit
 .tchip button{font-size:12px;opacity:.6;margin-left:2px}
 .tk{border:2px dotted var(--c)}.tchip{border-style:dotted}
 .evbox{border-left:4px solid var(--c);background:color-mix(in srgb,var(--c) 14%,var(--card));border-radius:10px;margin-bottom:5px;padding:3px 0}
-.pill.in{background:none;border:0;border-radius:0;margin:0;padding:3px 8px;text-align:left;line-height:1.35;white-space:normal;word-break:break-word}
+.pill.in{background:none;border:0;border-radius:0;margin:0;padding:3px 8px;display:flex;align-items:flex-start;gap:6px;text-align:left;line-height:1.35;white-space:normal;word-break:break-word}
 .pickbar{display:flex;justify-content:space-between;align-items:center;background:var(--acc);color:var(--onacc);padding:8px 16px;font-weight:600}.pickbar .chip{color:var(--ink)}
 .task.sel{background:color-mix(in srgb,var(--c) 16%,var(--card))}
 .note{gap:8px}.note .bl{flex:none;width:10px}
@@ -667,10 +669,10 @@ return {head:'', body:`<div class="pad">${(ad.length||dls.length||any.length||vo
 /* ================== VIEW: WEEK ================== */
 function vWeek(){let h='';const a=wk(cur),M=wkMode,fo=futureOcc(1);
 for(let i=0;i<7;i++){const d=add(a,i),k=iso(d),it=[];
-evOn(d).forEach(e0=>{const e=evSpan(e0,k),hid=calHide.has(e.cal),bt=(e.day==k||isRecEv(e))?blkT(e,k):[],pill=`<button class="pill" style="--c:${ec(e)}" onclick="detail('event',${e.id},'${k}')">${e.allDay?'All day':fmt(e.s)} <b>${esc(e.t)}</b>${dayTag(e)}</button>`;
+evOn(d).forEach(e0=>{const e=evSpan(e0,k),hid=calHide.has(e.cal),bt=(e.day==k||isRecEv(e))?blkT(e,k):[],pill=`<button class="pill" style="--c:${ec(e)}" onclick="detail('event',${e.id},'${k}')"><span class="pt">${e.allDay?'All day':fmt(e.s)}</span><span class="pn"><b>${esc(e.t)}</b>${dayTag(e)}</span></button>`;
 if(hid){if(M!='events')bt.forEach(({t,s})=>it.push({t:s+.001,h:tpill(t,s,false)}))}
 else if(M=='both'){const inner=bt.map(({t,s})=>`<button class="pill in ${t.p==2?'done':''}" style="--c:${col(t.tag)}" onclick="detail('task',${t.id})"><b class="sy">${SY[t.p]}</b> ${fmt(s)} ${ic(t.icon)} <span class="tn">${esc(t.t)}</span></button>`).join('');
-it.push({t:e.allDay?-1:e.s,h:`<div class="evbox" style="--c:${ec(e)}"><button class="pill in" onclick="detail('event',${e.id},'${k}')">${e.allDay?'All day':fmt(e.s)} <b>${esc(e.t)}</b>${dayTag(e)}</button>${inner}</div>`})}
+it.push({t:e.allDay?-1:e.s,h:`<div class="evbox" style="--c:${ec(e)}"><button class="pill in" onclick="detail('event',${e.id},'${k}')"><span class="pt">${e.allDay?'All day':fmt(e.s)}</span><span class="pn"><b>${esc(e.t)}</b>${dayTag(e)}</span></button>${inner}</div>`})}
 else if(M=='events')it.push({t:e.allDay?-1:e.s,h:pill});
 else bt.forEach(({t,s})=>it.push({t:s+.001,h:tpill(t,s,false)}))});
 if(M!='events')tkOn(d).forEach(t=>it.push({t:t.time??25,h:tpill(t,t.time,false)}));
