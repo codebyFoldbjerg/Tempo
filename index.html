@@ -221,6 +221,14 @@ body{padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))!important}
 .pill{padding-left:4px!important;padding-right:6px!important;column-gap:6px!important;grid-template-columns:48px 1fr!important}
 .pill.in{padding-left:4px!important;padding-right:6px!important;column-gap:6px!important;grid-template-columns:48px 1fr!important}
 .pill .pt{text-align:left!important}
+/* Bundmenu: altid synlig, aldrig skjult af indhold */
+.nav{position:fixed!important;bottom:0!important;left:50%!important;transform:translateX(-50%)!important;z-index:999!important}
+main{padding-bottom:calc(120px + env(safe-area-inset-bottom,0px))!important}
+html,body{height:auto!important;overflow-x:hidden}
+/* Sikr at indholdet aldrig skjuler bundmenuen */
+main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))!important;box-sizing:border-box}
+body{padding-bottom:0!important}
+.nav{z-index:999!important}
 </style></head>
 <body>
 <div id="topbar">
