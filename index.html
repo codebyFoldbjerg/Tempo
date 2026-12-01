@@ -82,7 +82,8 @@ textarea{min-height:140px;resize:vertical}
 h3{font-size:15px;margin-bottom:4px}.note{cursor:pointer}.note:last-child{border:0}.t.done b{text-decoration:line-through;opacity:.5}
 .right{text-align:right}#sum{display:block;line-height:1.45}
 .sy{font-size:17px;font-weight:800;line-height:1;color:var(--c,inherit);vertical-align:-1px}
-.task{padding:6px 10px;margin-bottom:5px;border-radius:12px;gap:10px}.task .t b{font-size:14px}.task .m{font-size:11px}.st{width:26px;height:26px;font-size:24px}
+.task{padding:2px 8px;margin-bottom:1px;border-radius:10px;gap:4px;box-shadow:0 0 0 1px var(--line)}
+.task .st{min-width:24px;min-height:24px;width:24px;height:24px;font-size:18px}.task .t b{font-size:14px}.task .m{font-size:11px}.st{width:26px;height:26px;font-size:24px}
 .tk{height:26px;line-height:18px;background:color-mix(in srgb,var(--card) 88%,transparent)}
 .sl{display:block}.sl.done{text-decoration:line-through;opacity:.6}
 button.pill{width:100%;text-align:left;font:inherit;font-size:13px;color:inherit;display:block}.dn{cursor:pointer}
@@ -108,7 +109,7 @@ button.pill{width:100%;text-align:left;font:inherit;font-size:13px;color:inherit
 .tchip.done,.tk.done,.pill.done,.sl.done{opacity:1;text-decoration:none}
 .done .tn{text-decoration:line-through;text-decoration-thickness:1px;opacity:.65}
 .task.done{opacity:.7}.pend{color:#F08C00;font-weight:800;font-size:20px;line-height:1;padding-left:4px}
-.sechd{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--ink);margin:8px 0 4px;padding:5px 10px;border-radius:6px;background:color-mix(in srgb,#2F6FED 14%,var(--card));border-left:3px solid #2F6FED;cursor:pointer;user-select:none}
+.sechd{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--ink);margin:4px 0 2px;padding:3px 8px;border-radius:6px;background:color-mix(in srgb,#2F6FED 14%,var(--card));border-left:3px solid #2F6FED;cursor:pointer;user-select:none}
 .sechd:active{background:color-mix(in srgb,#2F6FED 24%,var(--card))}
 .task .t b{font-weight:400}
 /* (fjernet – samlet i body.task-compact-blokken nedenfor) */
@@ -117,13 +118,8 @@ button.pill{width:100%;text-align:left;font:inherit;font-size:13px;color:inherit
 /* Normal (Info OFF): kun titel + status, ingen metadata */
 body:not(.task-compact) .task .m{display:none}
 /* Kompakt med Info ON: vis metadata, men stram layout */
-/* Info ON: samme tekststørrelse som normal, men mindre luft omkring hver task */
-body.task-compact .task{padding:2px 8px;margin-bottom:1px;gap:4px;border-radius:10px;box-shadow:0 0 0 1px var(--line)}
-body.task-compact .task .st{min-width:24px;min-height:24px;width:24px;height:24px;font-size:18px}
-body.task-compact .task .t b{line-height:1.2}
+/* Info ON: kun metadata-linjen vises – luften er nu globalt stram (se .task-reglen) */
 body.task-compact .task .m{font-size:11px;line-height:1.2;margin-top:1px}
-body.task-compact .sechd{margin:4px 0 2px;padding:3px 8px}
-body.task-compact .pad{padding-top:4px;padding-bottom:4px}
 .gh{font-weight:700;color:var(--ink)}.cell{position:relative}.ddl{position:absolute;top:2px;right:3px;color:#E5484D;font-weight:800;font-size:13px;font-style:normal}
 .adev.dl{--c:#E5484D}.ex2{color:#E5484D}
 .note{align-items:flex-start;user-select:none;-webkit-touch-callout:none}.note.held{opacity:.55}.note.sel{background:color-mix(in srgb,var(--ink) 8%,transparent)}
