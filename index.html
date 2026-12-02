@@ -101,38 +101,29 @@ h3{font-size:15px;margin-bottom:4px}
 .empty{color:var(--mute);text-align:center;padding:24px}
 
 /* Tasks */
-.task{
-  display:flex;gap:4px;align-items:center;
-  padding:8px;margin-bottom:1px;
-  background:var(--card);border-radius:10px;
-  border-left:5px solid var(--c);
-  box-shadow:0 0 0 1px var(--line),0 2px 6px #0000000d;
-  cursor:pointer;
-}
-.task .t{flex:1}
-.task .t b{font-size:14px;font-weight:400}
-.task .m{font-size:11px;line-height:1.2;margin-top:1px;color:var(--mute)}
-body:not(.task-compact) .task .m{display:none}
-.task.done{opacity:.7}
+.task{display:flex;gap:12px;align-items:center;padding:11px 12px;background:var(--card);border-radius:14px;border:1px solid var(--line);border-left:5px solid var(--c);margin-bottom:8px;cursor:pointer}
+.task .t{flex:1}.task .m{font-size:12px;color:var(--mute)}
+.task.done .t b{text-decoration:line-through;opacity:.5}
 .task.sel{background:color-mix(in srgb,var(--c) 16%,var(--card))}
 .task.virt,.adev.virt,.pill.virt{border-style:dashed;opacity:.85}
 .task.virt .st{font-size:15px}
-.st{min-width:36px;min-height:36px;width:26px;height:26px;font-size:24px;line-height:1;color:var(--c);flex:none;display:grid;place-items:center}
+.st{width:32px;height:32px;font-size:26px;line-height:1;color:var(--c);flex:none;display:grid;place-items:center}
 .sy{font-size:17px;font-weight:800;line-height:1;color:var(--c,inherit);vertical-align:-1px;text-decoration:none!important}
-.done .tn{text-decoration:line-through;text-decoration-thickness:1px}
+.done .tn{text-decoration:line-through;text-decoration-thickness:1px;opacity:.65}
 .done .sy{text-decoration:none!important;opacity:1}
 .tgn{color:color-mix(in srgb,var(--c) 78%,var(--ink));font-weight:700}
 .pend{color:#F08C00;font-weight:800;font-size:20px;line-height:1;padding-left:4px;margin-right:12px}
-.sechd{
-  display:flex;align-items:center;gap:6px;
-  font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;
-  color:var(--ink);margin:4px 0 2px;padding:3px 8px;border-radius:6px;
-  background:color-mix(in srgb,#2F6FED 14%,var(--card));border-left:3px solid #2F6FED;
-  cursor:pointer;user-select:none;
-}
+.sechd{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--ink);margin:4px 0 2px;padding:3px 8px;border-radius:6px;background:color-mix(in srgb,#2F6FED 14%,var(--card));border-left:3px solid #2F6FED;cursor:pointer;user-select:none}
 .sechd:active{background:color-mix(in srgb,#2F6FED 24%,var(--card))}
 .sechd::after{content:"";flex:1;height:0}
 .sechd .sub{font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--mute);text-transform:none}
+body:not(.task-compact) .task .m{display:none}
+body.task-compact .task .m{font-size:11px;line-height:1.2;margin-top:1px}
+.task.done{opacity:.7}
+.task{padding:2px 8px;margin-bottom:1px;border-radius:10px;gap:4px;box-shadow:0 0 0 1px var(--line)}
+.task .st{min-width:24px;min-height:24px;width:24px;height:24px;font-size:18px}.task .t b{font-size:14px}.task .m{font-size:11px}.st{width:26px;height:26px;font-size:24px}
+.task .t b{font-weight:400}
+.task{padding-top:8px;padding-bottom:8px}
 .sortsel{width:auto;margin:0;padding:7px 10px}
 .pickbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;background:var(--acc);color:var(--onacc);padding:8px 16px;font-weight:600}
 .pickbar .chip{color:var(--ink)}
@@ -1386,16 +1377,11 @@ function isTaskPending(t) {
   const now = new Date(), nowH = now.getHours() + now.getMinutes() / 60;
   return st < nowH;
 }
-function taskRow(t) {
-  const pe = isTaskPending(t), tv = view == 'tasks', sel = tv && taskSelIds.has(t.id);
-  const lead = tv && taskMode
-    ? `<span class="st" style="--c:${col(t.tag)}">${sel ? '☑' : '☐'}</span>`
-    : `<button class="st" style="--c:${col(t.tag)}" onclick="event.stopPropagation();setP(${t.id},(${t.p}+1)%3)" aria-label="Change status">${SY[t.p]}</button>`;
-  const ev = tv
-    ? `onpointerdown="tpDown(${t.id})" onpointerup="tpUp()" onpointerleave="tpUp()" onpointercancel="tpUp()" oncontextmenu="return false" onclick="taskClick(${t.id})"`
-    : `onclick="detail('task',${t.id})"`;
-  return `<div class="task ${t.p == 2 ? 'done' : ''} ${sel ? 'sel' : ''}" style="--c:${col(t.tag)}"${view == 'today' ? ` data-dk="u${t.id}"` : ''} ${ev}>${lead}<div class="t"><b>${ic(t.icon)} ${esc(t.t)}</b><div class="m">${PN[t.p]}${t.date ? ' · ' + dl(t.date) : ''}${inEvTxt(t)} · <span class="tgn">${tl(t.tag)}</span>${t.due ? ' · due ' + dl(t.due) : ''}</div></div>${pe ? '<span class="pend" title="Pending">!</span>' : ''}</div>`;
-}
+function taskRow(t){const pe=isTaskPending(t),tv=view=='tasks',sel=tv&&taskSelIds.has(t.id);
+const lead=tv&&taskMode?`<span class="st" style="--c:${col(t.tag)}">${sel?'☑':'☐'}</span>`:`<button class="st" style="--c:${col(t.tag)}" onclick="event.stopPropagation();setP(${t.id},(${t.p}+1)%3)" aria-label="Change status">${SY[t.p]}</button>`;
+const ev=tv?`onpointerdown="tpDown(${t.id})" onpointerup="tpUp()" onpointerleave="tpUp()" onpointercancel="tpUp()" oncontextmenu="return false" onclick="taskClick(${t.id})"`:`onclick="detail('task',${t.id})"`;
+return `<div class="task ${t.p==2?'done':''} ${sel?'sel':''}" style="--c:${col(t.tag)}"${view=='today'?` data-dk="u${t.id}"`:''} ${ev}>${lead}
+<div class="t"><b>${ic(t.icon)} ${esc(t.t)}</b><div class="m">${PN[t.p]}${t.date?' · '+dl(t.date):''}${inEvTxt(t)} · <span class="tgn">${tl(t.tag)}</span>${t.due?' · due '+dl(t.due):''}</div></div>${pe?'<span class="pend" title="Pending">!</span>':''}</div>`}
 
 const spawnLock = new Set(), newSid = () => 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 function nextOcc(t) {
@@ -1530,95 +1516,38 @@ function endDayChg() {
 }
 
 /* ================== VIEW: TASKS ================== */
-function vTasks() {
-  const pm = pickMode, td = iso(TODAY), tv = S.taskView || 'full';
-  const rangeLim = tv == 'week' ? iso(add(TODAY, 6)) : tv == 'month' ? iso(add(TODAY, 29)) : null;
-  const inRange = t => {
-    if (!rangeLim) return true;
-    if (!t.date) return tv != 'full' && t.tag == 'Uncategorized';
-    return t.date <= rangeLim && (t.p < 2 || t.date >= td);
-  };
-  const base = tasks.filter(t => (filt == 'All' || t.tag == filt) && inRange(t));
-  const op = base.filter(t => t.p < 2);
-  const _et = new Map();
-  const et = x => {
-    if (!_et.has(x)) _et.set(x, x.time ?? (blkInfo(x) || {}).s ?? 25);
-    return _et.get(x);
-  };
-  const srt = a => [...a].sort((x, y) => sortBy == 'tag' ? x.tag.localeCompare(y.tag) : sortBy == 'status' ? x.p - y.p : sortBy == 'date' ? (x.date || '9999').localeCompare(y.date || '9999') || et(x) - et(y) : x.t.localeCompare(y.t));
-
-  let vo = [];
-  if (!pm && !taskMode) {
-    const all = futureOcc().filter(o => (filt == 'All' || o.tag == filt) && (!rangeLim || o.date <= rangeLim));
-    if (tv == 'full') {
-      const seen = new Set();
-      vo = all.filter(o => { if (seen.has(o.base.sid)) return false; seen.add(o.base.sid); return true; });
-    } else {
-      vo = all;
-    }
-  }
-  vo = vo.map(o => ({ ...o, p: 0 }));
-
-  const _un = new Set();
-  const unc = [...op.filter(t => !t.date && t.tag == 'Uncategorized'), ...(tv != 'full' ? tasks.filter(t => t.p < 2 && !t.date && t.tag == 'Uncategorized' && (filt == 'All' || t.tag == filt)) : [])]
-    .filter(t => _un.has(t.id) ? false : (_un.add(t.id), true));
-
-  const _np = new Set();
-  const isPlannedByBlk = t => {
-    if (!t.blk) return false;
-    const e = events.find(x => x.id == t.blk);
-    return !(!e || e.allDay || e.s == null);
-  };
-  const notPlannedList = tasks.filter(t => {
-    if (t.p >= 2 || t.tag == 'Uncategorized') return false;
-    if (filt != 'All' && t.tag != filt) return false;
-    if (isPlannedByBlk(t)) return false;
-    if (tv != 'full' ? (t.date && t.date <= rangeLim) : !!t.date) return false;
-    return _np.has(t.id) ? false : (_np.add(t.id), true);
-  });
-
-  const secs = [
-    ['Pending', op.filter(t => isTaskPending(t))],
-    ['Planned', [...op.filter(t => t.date && t.date >= td && !isTaskPending(t)), ...vo]],
-    ['Not planned', notPlannedList],
-    ['Uncategorized', unc]
-  ];
-  if (showDone || pm) secs.push(['Completed', base.filter(t => t.p == 2)]);
-
-  const collapsed = S.collapsedSections || {};
-  const rowF = x => x.v ? vrow(x) : taskRow(x);
-  const wd = d => new Date(d + 'T12:00').toLocaleDateString('en', { weekday: 'long' });
-  const body = (n, a) => {
-    const q = n == 'Completed' ? [...a].sort((x, y) => (y.doneAt || 0) - (x.doneAt || 0) || (y.date || '').localeCompare(x.date || '')) : srt(a);
-    if (pm) return q.map(pickRow).join('');
-    if (n == 'Planned' && tv == 'week' && sortBy == 'date') {
-      let last = '';
-      return q.map(x => {
-        const h = x.date != last ? `<div class="sub" style="margin:8px 0 2px;font-weight:700">${wd(x.date)} · ${dl(x.date)}</div>` : '';
-        last = x.date;
-        return h + rowF(x);
-      }).join('');
-    }
-    return q.map(rowF).join('');
-  };
-
-  const secHead = (n, cnt) => {
-    const isCol = !!collapsed[n];
-    return `<div class="sechd" data-sec="${esc(n)}" onclick="toggleSection(this.dataset.sec)"><span>${isCol ? '▸' : '▾'} ${n}</span> <span class="sub">${cnt}</span></div>`;
-  };
-  const list = secs.filter(x => x[1].length).map(([n, a]) => secHead(n, a.length) + (collapsed[n] ? '' : body(n, a))).join('');
-
-  const bar = pm
-    ? `<div class="pickbar"><span>Select tasks (${pickSel.size})</span><span><button class="chip" onclick="cancelPick()">Cancel</button> <button class="chip" style="font-weight:700" onclick="confirmPick()">Confirm</button></span></div>`
-    : taskMode
-      ? `<div class="pickbar"><span>${taskSelIds.size} selected</span><span><button class="chip" onclick="taskMode=false;render()">Cancel</button> <button class="chip" onclick="moveSel('${iso(TODAY)}')">Today</button> <button class="chip" onclick="taskDateSheet()">Date…</button></span></div>`
-      : '';
-
-  return {
-    head: bar + `<div class="chips">${['All', ...Object.keys(L)].map(k => `<button class="chip ${filt == k ? 'on' : ''}" data-tag="${esc(k)}" onclick="filt=this.dataset.tag;render()">${k != 'All' ? `<span class="dot" style="background:${col(k)}"></span>` : ''}${esc(tl(k))}</button>`).join('')}</div><div class="pad" style="padding-top:0;padding-bottom:0"><div class="row" style="margin-bottom:2px"><select class="sortsel" onchange="S.taskView=this.value;persist();render()">${[['full', 'Full overview'], ['week', 'One Week'], ['month', 'One Month']].map(([k, l]) => `<option value="${k}" ${tv == k ? 'selected' : ''}>${l}</option>`).join('')}</select>${pm ? '' : `<button class="chip ${showDone ? 'on' : ''}" onclick="showDone=!showDone;render()" title="Show completed">✓</button><button class="chip ${S.showInfo ? 'on' : ''}" onclick="S.showInfo=!S.showInfo;persist();render()" title="Compact task list">Info</button>`}</div></div>`,
-    body: `<div class="pad">${list || '<div class="empty">No tasks here yet. Tap + to add one.</div>'}</div>`
-  };
-}
+function vTasks(){const pm=pickMode,td=iso(TODAY);const tv=S.taskView||'full';
+const rangeLim=tv=='week'?iso(add(TODAY,6)):tv=='month'?iso(add(TODAY,29)):null;
+const inRange=t=>{if(!rangeLim)return true;if(!t.date)return tv!='full'&&t.tag=='Uncategorized'?true:false;return t.date<=rangeLim&&(t.p<2||t.date>=td)};
+const base=tasks.filter(t=>(filt=='All'||t.tag==filt)&&inRange(t)),op=base.filter(t=>t.p<2);
+const _et=new Map(),et=x=>{if(!_et.has(x))_et.set(x,x.time??(blkInfo(x)||{}).s??25);return _et.get(x)},srt=a=>[...a].sort((x,y)=>sortBy=='tag'?x.tag.localeCompare(y.tag):sortBy=='status'?x.p-y.p:sortBy=='date'?(x.date||'9999').localeCompare(y.date||'9999')||et(x)-et(y):x.t.localeCompare(y.t));
+// Projected occurrences: only next per series in "full" view
+let vo=[];if(!pm&&!taskMode){const all=futureOcc().filter(o=>(filt=='All'||o.tag==filt)&&(!rangeLim||o.date<=rangeLim));if(tv=='full'){const seen=new Set();vo=all.filter(o=>{if(seen.has(o.base.sid))return false;seen.add(o.base.sid);return true})}else vo=all}
+vo=vo.map(o=>({...o,p:0}));
+const _un=new Set(),unc=[...op.filter(t=>!t.date&&t.tag=='Uncategorized'),...(tv!='full'?tasks.filter(t=>t.p<2&&!t.date&&t.tag=='Uncategorized'&&(filt=='All'||t.tag==filt)):[])].filter(t=>_un.has(t.id)?false:(_un.add(t.id),true));
+const _np=new Set();
+// A task linked to a timed block event must not appear in "Not planned"
+const isPlannedByBlk=t=>{if(!t.blk)return false;const e=events.find(x=>x.id==t.blk);if(!e||e.allDay||e.s==null)return false;return true};
+const notPlannedList=tasks.filter(t=>{
+  if(t.p>=2||t.tag=='Uncategorized')return false;
+  if(filt!='All'&&t.tag!=filt)return false;
+  if(isPlannedByBlk(t))return false;
+  if(tv!='full'?(t.date&&t.date<=rangeLim):!!t.date)return false;
+  return _np.has(t.id)?false:(_np.add(t.id),true);
+});
+const secs=[['Pending',op.filter(t=>isTaskPending(t))],['Planned',[...op.filter(t=>t.date&&t.date>=td&&!isTaskPending(t)),...vo]],['Not planned',notPlannedList],['Uncategorized',unc]];
+if(showDone||pm)secs.push(['Completed',base.filter(t=>t.p==2)]);
+const collapsed=S.collapsedSections||{};
+const rowF=x=>x.v?vrow(x):taskRow(x),wd=d=>new Date(d+'T12:00').toLocaleDateString('en',{weekday:'long'});
+const body=(n,a)=>{const q=n=='Completed'?[...a].sort((x,y)=>(y.doneAt||0)-(x.doneAt||0)||(y.date||'').localeCompare(x.date||'')):srt(a);if(pm)return q.map(pickRow).join('');if(n=='Planned'&&tv=='week'&&sortBy=='date'){let last='';return q.map(x=>{const h=x.date!=last?`<div class="sub" style="margin:8px 0 2px;font-weight:700">${wd(x.date)} · ${dl(x.date)}</div>`:'';last=x.date;return h+rowF(x)}).join('')}return q.map(rowF).join('')};
+const secHead=(n,cnt)=>{const isCol=!!collapsed[n];return `<div class="sechd" data-sec="${esc(n)}" onclick="toggleSection(this.dataset.sec)" style="cursor:pointer"><span>${isCol?'▸':'▾'} ${n}</span> <span class="sub">${cnt}</span></div>`};
+const list=secs.filter(x=>x[1].length).map(([n,a])=>secHead(n,a.length)+(collapsed[n]?'':body(n,a))).join('');
+const bar=pm?`<div class="pickbar"><span>Select tasks (${pickSel.size})</span><span><button class="chip" onclick="cancelPick()">Cancel</button> <button class="chip" style="font-weight:700" onclick="confirmPick()">Confirm</button></span></div>`
+:taskMode?`<div class="pickbar"><span>${taskSelIds.size} selected</span><span><button class="chip" onclick="taskMode=false;render()">Cancel</button> <button class="chip" onclick="moveSel('${iso(TODAY)}')">Today</button> <button class="chip" onclick="taskDateSheet()">Date…</button></span></div>`:'';
+return {head:bar+`<div class="chips">${['All',...Object.keys(L)].map(k=>`<button class="chip ${filt==k?'on':''}" data-tag="${esc(k)}" onclick="filt=this.dataset.tag;render()">${k!='All'?`<span class="dot" style="background:${col(k)}"></span>`:''}${esc(tl(k))}</button>`).join('')}</div>
+<div class="pad" style="padding-top:0;padding-bottom:0"><div class="row" style="margin-bottom:2px">
+<select class="sortsel" onchange="S.taskView=this.value;persist();render()">${[['full','Full overview'],['week','One Week'],['month','One Month']].map(([k,l])=>`<option value="${k}" ${tv==k?'selected':''}>${l}</option>`).join('')}</select>
+${pm?'':`<button class="chip ${showDone?'on':''}" onclick="showDone=!showDone;render()" title="Show completed">✓</button><button class="chip ${S.showInfo?'on':''}" onclick="S.showInfo=!S.showInfo;persist();render()" title="Compact task list">Info</button>`}</div></div>`, body:`<div class="pad">${list||'<div class="empty">No tasks here yet. Tap + to add one.</div>'}</div>`}}
 function toggleSection(name) {
   S.collapsedSections = S.collapsedSections || {};
   S.collapsedSections[name] = !S.collapsedSections[name];
