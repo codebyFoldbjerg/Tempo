@@ -335,6 +335,7 @@ header .sub{white-space:nowrap}
 .srow{display:flex;align-items:center;gap:10px;width:100%;padding:10px 4px;text-align:left;border-bottom:1px solid var(--line)}
 .srow .sx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .srow .mu{flex:none}
+.xd{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--k);margin:0 3px;vertical-align:middle;box-shadow:0 0 0 1.5px #fffd;flex:none}
 </style>
 </head>
 <body>
@@ -543,6 +544,7 @@ function eventToGoogle(e) {
   if (e.rem !== undefined) {
     g.reminders = { useDefault: false, overrides: e.rem === null ? [] : [{ method: 'popup', minutes: e.rem }] };
   }
+  if (e.grp) g.extendedProperties = { private: { tempoGrp: e.grp, tempoPrim: e.cal } };
   return g;
 }
 function remFromGoogle(g) {
@@ -550,6 +552,7 @@ function remFromGoogle(g) {
   const o = g.reminders.overrides || [], p = o.find(r => r.method == 'popup') || o[0];
   return p ? p.minutes : null;
 }
+const gPriv = (g, k) => ((g.extendedProperties || {}).private || {})[k] || null;
 function eventFromGoogle(g, cal) {
   const allDay = !!g.start.date;
   let day, s = 0, e = 24, endDay;
@@ -576,7 +579,8 @@ function eventFromGoogle(g, cal) {
   }
   return {
     id: id++, gid: g.id, t: g.summary || '(No title)', cal, day, endDay, s, e, allDay,
-    rid: g.recurringEventId || null, rem: remFromGoogle(g), rec: 'none', loc: g.location || '', desc: g.description || ''
+    rid: g.recurringEventId || null, rem: remFromGoogle(g), rec: 'none', loc: g.location || '', desc: g.description || '',
+    copies: { [cal]: g.id }, xc: [], grp: gPriv(g, 'tempoGrp'), prim: gPriv(g, 'tempoPrim'), upd: g.updated || ''
   };
 }
 function taskToGoogle(t) {
@@ -686,7 +690,30 @@ async function fetchCalendarEvents() {
     const r = await googleRequest('GET', 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(calIds[name]) + '/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin=' + min + '&timeMax=' + max);
     (r.items || []).filter(g => g.status != 'cancelled').forEach(g => out.push(eventFromGoogle(g, name)));
   }
-  return out;
+  return mergeCopies(out);
+}
+/* Copies of one event in several calendars share extendedProperties.private.tempoGrp; show them as one event. */
+const COPY_F = ['t', 'day', 'endDay', 's', 'e', 'allDay', 'loc', 'desc'];
+function mergeCopies(out) {
+  const by = {}, res = [];
+  out.forEach(e => { if (e.grp && !e.rid) (by[e.grp] = by[e.grp] || []).push(e); else res.push(e); });
+  Object.values(by).forEach(g => {
+    if (g.length == 1) { res.push(g[0]); return; }
+    const order = Object.keys(CAL);
+    g.sort((a, b) => order.indexOf(a.cal) - order.indexOf(b.cal));
+    const m = g.find(x => x.cal == x.prim) || g[0];
+    const nw = g.slice().sort((a, b) => (b.upd || '').localeCompare(a.upd || ''))[0];
+    const stale = g.filter(x => x !== nw && COPY_F.some(k => String(x[k]) !== String(nw[k]))).map(x => x.cal);
+    COPY_F.forEach(k => { m[k] = nw[k]; });
+    m.copies = {}; m.xc = [];
+    g.forEach(x => { m.copies[x.cal] = x.gid; if (x !== m) m.xc.push(x.cal); });
+    m.gid = m.copies[m.cal];
+    if (stale.length) setTimeout(() => stale.forEach(async c => {
+      try { await googleRequest('PATCH', 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(calIds[c]) + '/events/' + m.copies[c], eventToGoogle(m)); } catch (x) { console.error(x); }
+    }), 0);
+    res.push(m);
+  });
+  return res;
 }
 async function fetchTasks() {
   if (USE_DUMMY_DATA) return dummyTasks();
@@ -700,10 +727,34 @@ async function fetchTasks() {
 }
 
 /* ================== WRITE ================== */
+const evCalUrl = c => 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(calIds[c] || 'primary') + '/events';
+const isSingle = e => !e.rid && (!e.rec || e.rec == 'none');
+/* One copy per calendar (primary + extras). Single events only. */
+async function syncCopies(e) {
+  if (!e.copies) e.copies = e.gid ? { [e.cal]: e.gid } : {};
+  const want = [e.cal, ...(e.xc || []).filter(c => c != e.cal)];
+  if (want.length > 1 && !e.grp) e.grp = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const body = eventToGoogle(e);
+  for (const c of want) {
+    if (c != e.cal && !calIds[c] && !DRY_RUN) continue;
+    if (e.copies[c]) await googleRequest('PATCH', evCalUrl(c) + '/' + e.copies[c], body);
+    else { const r = await googleRequest('POST', evCalUrl(c), body); if (r && r.id) e.copies[c] = r.id; }
+  }
+  for (const c of Object.keys(e.copies)) {
+    if (want.includes(c)) continue;
+    try { await googleRequest('DELETE', evCalUrl(c) + '/' + e.copies[c]); } catch (x) { syncFail(x); }
+    delete e.copies[c];
+  }
+  e.gid = e.copies[e.cal] || e.gid;
+}
 async function createCalendarEvent(e) {
   try {
-    const r = await googleRequest('POST', 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(calIds[e.cal] || 'primary') + '/events', eventToGoogle(e));
-    e.gid = r.id;
+    if (isSingle(e)) { e.copies = {}; await syncCopies(e); }
+    else {
+      const r = await googleRequest('POST', evCalUrl(e.cal), eventToGoogle(e));
+      e.gid = r.id;
+      e.copies = { [e.cal]: r.id };
+    }
   } catch (x) { syncFail(x); }
   return e;
 }
@@ -718,7 +769,8 @@ async function updateCalendarEvent(e, mode) {
     const base = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(calId || 'primary') + '/events';
     const isRec = !!e.rid || (e.rec && e.rec != 'none');
     try {
-      if (!isRec || !mode) {
+      if (!isRec) { await syncCopies(e); return e; }
+      if (!mode) {
         await googleRequest('PATCH', base + '/' + (e.gid || 'DRY'), eventToGoogle(e));
         return e;
       }
@@ -755,9 +807,10 @@ async function updateCalendarEvent(e, mode) {
 async function deleteCalendarEvent(e) {
   if (!e.gid && !DRY_RUN) return;
   return withItemLock('event:' + e.id, async () => {
-    try {
-      await googleRequest('DELETE', 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(calIds[e.cal] || 'primary') + '/events/' + (e.gid || 'DRY'));
-    } catch (x) { syncFail(x); }
+    const cp = isSingle(e) && e.copies && Object.keys(e.copies).length ? e.copies : { [e.cal]: e.gid };
+    for (const [c, g] of Object.entries(cp)) {
+      try { await googleRequest('DELETE', evCalUrl(c) + '/' + (g || 'DRY')); } catch (x) { syncFail(x); }
+    }
   });
 }
 async function createTaskList(name) {
@@ -910,7 +963,7 @@ function vtask(o) {
   return { id: vid, t: o.t, tag: o.tag, icon: o.icon, p: 0, v: 1, time: null, date: o.date, blk: o.base.blk };
 }
 function inEv(o) {
-  return !!o.base.blk && events.some(e => !calOff.has(e.cal) && (
+  return !!o.base.blk && events.some(e => !evOff(e) && (
     e.id == o.base.blk ? evOn(P(o.date)).includes(e) : (e.rid && e.rid == evSer(o.base.blk) && e.day == o.date)
   ));
 }
@@ -1001,7 +1054,7 @@ function dummyEvents() {
   const day = n => iso(add(TODAY, n));
   return [
     { id: 1, t: 'Team standup', cal: 'Work', day: day(0), s: 9, e: 9.5, rec: 'daily', loc: '', desc: '' },
-    { id: 2, t: 'Dentist', cal: 'Personal', day: day(0), s: 13, e: 14, rec: 'none', loc: 'Smile Clinic, Main St 4', desc: 'Bring insurance card' },
+    { id: 2, t: 'Dentist', cal: 'Personal', xc: ['Family'], day: day(0), s: 13, e: 14, rec: 'none', loc: 'Smile Clinic, Main St 4', desc: 'Bring insurance card' },
     { id: 3, t: 'Dinner with Anna', cal: 'Family', day: day(1), s: 18.5, e: 21, rec: 'none', loc: '', desc: '' },
     { id: 4, t: 'Product review', cal: 'Work', day: day(2), s: 10, e: 12, rec: 'none', loc: '', desc: '' },
     { id: 5, t: 'Football', cal: 'Personal', day: day(3), s: 19, e: 20.5, rec: 'weekly', loc: '', desc: '' },
@@ -1069,9 +1122,15 @@ let S = {
 
 const col = t => (S.tagColors && S.tagColors[t]) || L[t] || '#6B7587';
 const CAL_ADJ = { '#8e24aa': '#9A1FA6', '#b39ddb': '#9F8CF2' };
+const calsOf = e => [e.cal, ...(e.xc || []).filter(c => c != e.cal)];
+const evHid = e => calsOf(e).every(c => calHide.has(c));
+const evOff = e => calsOf(e).every(c => calOff.has(c));
+const evFindOff = e => calsOf(e).every(c => findOff.has(c));
+const mainCal = e => calsOf(e).find(c => !calHide.has(c) && !calOff.has(c)) || e.cal;
+const xdots = e => (e.xc && e.xc.length ? calsOf(e).filter(c => c != mainCal(e) && !calOff.has(c)).map(c => `<i class="xd" style="--k:${CAL[c] || '#4285F4'}"></i>`).join('') : '');
 const ec = e => {
   if (e.hol) return '#9AA3B2';
-  const c = CAL[e.cal] || '#4285F4';
+  const c = CAL[mainCal(e)] || '#4285F4';
   return CAL_ADJ[c.toLowerCase()] || c;
 };
 const nTags = () => [...new Set(['General', ...notes.map(n => n.tag)])].sort();
@@ -1085,7 +1144,7 @@ function evOn(d) { return [...evOn0(d), ...holOn(d)]; }
 function evOn0(d) {
   const k = iso(d);
   return events.filter(e => {
-    if (calOff.has(e.cal)) return false;
+    if (evOff(e)) return false;
     const b = P(e.day);
     if (d < b) return false;
     if (e.until && k > e.until) return false;
@@ -1186,10 +1245,10 @@ function render() {
 function vDay() {
   const k = iso(cur), HS = S.start, HE = S.end, PX = 54;
   const allEv = evOn(cur);
-  const ev = allEv.filter(e => !calHide.has(e.cal) && !e.allDay).map(e => evSpan(e, k));
-  const ad = allEv.filter(e => !calHide.has(e.cal) && e.allDay).map(e => evSpan(e, k));
+  const ev = allEv.filter(e => !evHid(e) && !e.allDay).map(e => evSpan(e, k));
+  const ad = allEv.filter(e => !evHid(e) && e.allDay).map(e => evSpan(e, k));
   const dls = tasks.filter(t => tagVis(t) && t.due == k && t.p < 2);
-  const extra = allEv.filter(e => calHide.has(e.cal) && (e.day == k || isRecEv(e))).flatMap(e => blkT(e, k).map(({ t, s }) => ({ ...t, time: s })));
+  const extra = allEv.filter(e => evHid(e) && (e.day == k || isRecEv(e))).flatMap(e => blkT(e, k).map(({ t, s }) => ({ ...t, time: s })));
   const tk = tkOn(cur);
   const vo = futureOcc(1).filter(o => o.date == k && !inEv(o));
   const any = tk.filter(t => t.time == null);
@@ -1228,7 +1287,7 @@ function vDay() {
     const sl = (e.day == k || isRecEv(e))
       ? blkT(e, k).map(({ t, s }) => `<span class="sl ${t.p == 2 ? 'done' : ''}"><b class="sy" style="--c:${col(t.tag)}">${SY[t.p]}</b> ${fmt(s)} ${ic(t.icon)} <span class="tn">${esc(t.t)}</span></span>`).join('')
       : '';
-    return `<div class="ev${(e.e - e.s) < 0.75 ? ' short' : ''}" data-dk="e${e.id}" onclick="detail('event',${e.id},'${k}')" style="--c:${ec(e)};top:${Math.max(0, e.s - HS) * PX}px;left:calc(8px + ${ind}px + ${ly.c} * (100% - 14px - ${ind}px) / ${ly.n});width:calc((100% - 14px - ${ind}px) / ${ly.n} - 3px);right:auto;z-index:${1 + ly.dp};${ly.dp ? 'box-shadow:0 2px 8px #0003;' : ''}height:${Math.max(MIN_EV_PX, (Math.min(e.e, HE) - Math.max(e.s, HS)) * PX - 2)}px"><b>${esc(e.t)}</b> <span class="sub"><span class="tm">${fmt(e.s)}–${fmt(e.e)}</span>${e.rec != 'none' ? ' ↻' : ''}${dayTag(e)}</span>${sl}</div>`;
+    return `<div class="ev${(e.e - e.s) < 0.75 ? ' short' : ''}" data-dk="e${e.id}" onclick="detail('event',${e.id},'${k}')" style="--c:${ec(e)};top:${Math.max(0, e.s - HS) * PX}px;left:calc(8px + ${ind}px + ${ly.c} * (100% - 14px - ${ind}px) / ${ly.n});width:calc((100% - 14px - ${ind}px) / ${ly.n} - 3px);right:auto;z-index:${1 + ly.dp};${ly.dp ? 'box-shadow:0 2px 8px #0003;' : ''}height:${Math.max(MIN_EV_PX, (Math.min(e.e, HE) - Math.max(e.s, HS)) * PX - 2)}px"><b>${esc(e.t)}</b>${xdots(e)} <span class="sub"><span class="tm">${fmt(e.s)}–${fmt(e.e)}</span>${e.rec != 'none' ? ' ↻' : ''}${dayTag(e)}</span>${sl}</div>`;
   }).join('');
 
   let last = -9e9;
@@ -1260,14 +1319,14 @@ function vWeek() {
   for (let i = 0; i < 7; i++) {
     const d = add(a, i), k = iso(d), it = [];
     evOn(d).forEach(e0 => {
-      const e = evSpan(e0, k), hid = calHide.has(e.cal);
+      const e = evSpan(e0, k), hid = evHid(e);
       const bt = (e.day == k || isRecEv(e)) ? blkT(e, k) : [];
-      const pill = `<button class="pill" style="--c:${ec(e)}" onclick="detail('event',${e.id},'${k}')"><span class="pt">${e.allDay ? 'All day' : fmt(e.s)}</span><span class="pn"><b>${esc(e.t)}</b>${dayTag(e)}</span></button>`;
+      const pill = `<button class="pill" style="--c:${ec(e)}" onclick="detail('event',${e.id},'${k}')"><span class="pt">${e.allDay ? 'All day' : fmt(e.s)}</span><span class="pn"><b>${esc(e.t)}</b>${xdots(e)}${dayTag(e)}</span></button>`;
       if (hid) {
         if (M != 'events') bt.forEach(({ t, s }) => it.push({ t: s + .001, h: tpill(t, s, false) }));
       } else if (M == 'both') {
         const inner = bt.map(({ t, s }) => `<button class="pill in ${t.p == 2 ? 'done' : ''}" style="--c:${col(t.tag)}" onclick="detail('task',${t.id})"><span class="pt"><b class="sy">${SY[t.p]}</b> ${fmt(s)}</span><span class="pn">${ic(t.icon)} <span class="tn">${esc(t.t)}</span></span></button>`).join('');
-        it.push({ t: e.allDay ? -1 : e.s, h: `<div class="evbox" style="--c:${ec(e)}"><button class="pill in" onclick="detail('event',${e.id},'${k}')"><span class="pt">${e.allDay ? 'All day' : fmt(e.s)}</span><span class="pn"><b>${esc(e.t)}</b>${dayTag(e)}</span></button>${inner}</div>` });
+        it.push({ t: e.allDay ? -1 : e.s, h: `<div class="evbox" style="--c:${ec(e)}"><button class="pill in" onclick="detail('event',${e.id},'${k}')"><span class="pt">${e.allDay ? 'All day' : fmt(e.s)}</span><span class="pn"><b>${esc(e.t)}</b>${xdots(e)}${dayTag(e)}</span></button>${inner}</div>` });
       } else if (M == 'events') {
         it.push({ t: e.allDay ? -1 : e.s, h: pill });
       } else {
@@ -1293,7 +1352,7 @@ function match(d, f) {
   if (d < TODAY || !f.days.includes(d.getDay())) return false;
   const k0 = iso(d);
   if ((f.from && k0 < f.from) || (f.to && k0 > f.to)) return false;
-  const o = evOn(d).map(e => evSpan(e, k0)).filter(e => !findOff.has(e.cal) && !e.allDay && e.s < f.win[1] && e.e > f.win[0]);
+  const o = evOn(d).map(e => evSpan(e, k0)).filter(e => !evFindOff(e) && !e.allDay && e.s < f.win[1] && e.e > f.win[0]);
   return f.busy ? o.reduce((s, e) => s + Math.min(e.e, f.win[1]) - Math.max(e.s, f.win[0]), 0) >= 3 : !o.length;
 }
 function vMonth() {
@@ -1302,7 +1361,7 @@ function vMonth() {
 
   if (em) {
     const lanes = {};
-    events.filter(e => isMulti(e) && !calOff.has(e.cal) && !calHide.has(e.cal))
+    events.filter(e => isMulti(e) && !evOff(e) && !evHid(e))
       .sort((a, b) => a.day.localeCompare(b.day) || b.endDay.localeCompare(a.endDay) || a.id - b.id)
       .forEach(e => {
         for (let r = 0; r < 6; r++) {
@@ -1344,7 +1403,7 @@ function vMonth() {
     const dd = tasks.filter(t => tagVis(t) && t.due == k0 && t.p < 2).length;
     const isWeekend = [0, 6].includes(dt.getDay());
 
-    c += `<button class="cell evm ${hit ? 'hl' : ''} ${k0 == iso(TODAY) ? 'today' : ''} ${isWeekend ? 'weekend' : ''}" onclick="cur=new Date(${y},${m},${d});go('today')">${dd ? `<i class="ddl">${'!'.repeat(dd)}</i>` : ''}<b>${d}</b>${bars + el.slice(0, cap).map(e => `<span class="mev" style="--c:${ec(e)}">${esc(e.t)}</span>`).join('') + (el.length > cap ? `<span class="more">+${el.length - cap} more</span>` : '') + (vn ? `<span class="more">\u21BB ${vn}</span>` : '')}</button>`;
+    c += `<button class="cell evm ${hit ? 'hl' : ''} ${k0 == iso(TODAY) ? 'today' : ''} ${isWeekend ? 'weekend' : ''}" onclick="cur=new Date(${y},${m},${d});go('today')">${dd ? `<i class="ddl">${'!'.repeat(dd)}</i>` : ''}<b>${d}</b>${bars + el.slice(0, cap).map(e => `<span class="mev" style="--c:${ec(e)}">${xdots(e)}${esc(e.t)}</span>`).join('') + (el.length > cap ? `<span class="more">+${el.length - cap} more</span>` : '') + (vn ? `<span class="more">\u21BB ${vn}</span>` : '')}</button>`;
   }
 
   return {
@@ -1381,7 +1440,7 @@ function goWeek() {
 function blkInfo(t) {
   const blk = t.v ? t.base.blk : t.blk, d = t.date;
   if (!blk || !d) return null;
-  const ev = events.find(e => !calOff.has(e.cal) && !e.allDay && (e.id == blk ? (!isRecEv(e) || evOn(P(d)).includes(e)) : (e.rid && e.rid == evSer(blk) && e.day == d)));
+  const ev = events.find(e => !evOff(e) && !e.allDay && (e.id == blk ? (!isRecEv(e) || evOn(P(d)).includes(e)) : (e.rid && e.rid == evSer(blk) && e.day == d)));
   if (!ev) return null;
   const x = blkT(ev, d).find(y => t.v ? (y.t.v && vmap[y.t.id] && vmap[y.t.id].bid == t.base.id) : y.t.id == t.id);
   return { ev, s: x ? x.s : ev.s };
@@ -1897,7 +1956,7 @@ function places() {
   return ['City Library, Main St 1', 'Smile Clinic, Main St 4', 'Central Station', 'Café Nord, Harbour Rd 12', 'Office, Tech Park 3', 'FitLife Gym, Oak Ave 8', 'Town Hall', 'Riverside Park', 'Grand Hotel, King St 2'];
 }
 function ic(s) { return s == '⚠️' ? '<span class="ex">⚠️</span>' : s; }
-function evVis(d) { return evOn(d).filter(e => !calHide.has(e.cal)); }
+function evVis(d) { return evOn(d).filter(e => !evHid(e)); }
 function calMenuHtml() {
   const act = calActive(), n = act.length, sh = act.filter(c => !calHide.has(c)).length;
   return `<div class="cdd"><button class="chip ${sh < n ? 'on' : ''}" onclick="calOpen=!calOpen;tkOpen=false;render()">Cal ${sh}/${n} ▾</button>${calOpen ? `<div class="cmenu">${act.map(c => `<label class="crow"><input type="checkbox" data-cal="${esc(c)}" ${calHide.has(c) ? '' : 'checked'} onchange="toggleCal(this.dataset.cal)"><span class="dot" style="background:${CAL[c]}"></span>${esc(c)}</label>`).join('')}<label class="crow"><input type="checkbox" ${S.holidays ? 'checked' : ''} onchange="S.holidays=this.checked;render()"><span class="dot" style="background:#9AA3B2"></span>Danish holidays</label></div>` : ''}</div>`;
@@ -2200,7 +2259,7 @@ function planTask(t, nd, nt, blk) {
   updateTask(t);
 }
 function sumEvents(d) {
-  return evOn(d).filter(e => S.sumMode == 'selected' ? S.sumCals.includes(e.cal) : !calHide.has(e.cal));
+  return evOn(d).filter(e => S.sumMode == 'selected' ? calsOf(e).some(c => S.sumCals.includes(c)) : !evHid(e));
 }
 function blockedHrs(evs, a, b) {
   const iv = evs.filter(e => !e.allDay).map(e => [Math.max(e.s, a), Math.min(e.e, b)]).filter(x => x[1] > x[0]).sort((x, y) => x[0] - y[0]);
@@ -2744,7 +2803,7 @@ function freeSlots(f) {
     let a = f.win[0];
     if (k == iso(TODAY)) a = Math.max(a, Math.ceil(nh * 4) / 4);
     const iv = evOn(d).map(e => evSpan(e, k))
-      .filter(e => !findOff.has(e.cal) && !e.allDay && e.s < f.win[1] && e.e > a)
+      .filter(e => !evFindOff(e) && !e.allDay && e.s < f.win[1] && e.e > a)
       .map(e => [Math.max(e.s, a), Math.min(e.e, f.win[1])])
       .sort((x, y) => x[0] - y[0]);
     let c = a;
@@ -2860,7 +2919,7 @@ function detHtml() {
     const e = events.find(x => x.id == D.id);
     if (!e) return '';
     const sl = blkT(e).map(({ t, s }) => `<div class="task" style="--c:${col(t.tag)}"><button class="st" style="--c:${col(t.tag)}" onclick="setP(${t.id},(${t.p}+1)%3)">${SY[t.p]}</button><div class="t ${t.p == 2 ? 'done' : ''}"><b>${ic(t.icon)} ${esc(t.t)}</b><div class="m">${fmt(s)} · ${PN[t.p]}</div></div></div>`).join('');
-    return `<div class="sub"><span class="dot" style="background:${ec(e)}"></span>${e.cal} calendar</div><h2>${esc(e.t)}</h2><div style="margin-bottom:12px">${dl(e.day)}${isMulti(e) ? ' – ' + dl(e.endDay) + ' · ' + (Math.round((P(e.endDay) - P(e.day)) / 864e5) + 1) + ' days' : ''} · ${e.allDay ? 'All day' : fmt(e.s) + '–' + fmt(e.e)}${e.rec != 'none' ? '<br>Repeats ' + e.rec : ''}${e.loc ? '<br>📍 ' + esc(e.loc) : ''}${e.desc ? '<div class="sub" style="margin-top:6px;white-space:pre-wrap">' + esc(e.desc) + '</div>' : ''}</div>${sl ? `<b>Tasks in this event</b><div style="margin:8px 0 12px">${sl}</div>` : ''}<button class="btn" onclick="openForm('event',${e.id})">Edit event</button>`;
+    return `<div class="sub"><span class="dot" style="background:${ec(e)}"></span>${calsOf(e).map(esc).join(' + ')} ${calsOf(e).length > 1 ? 'calendars' : 'calendar'}</div><h2>${esc(e.t)}</h2><div style="margin-bottom:12px">${dl(e.day)}${isMulti(e) ? ' – ' + dl(e.endDay) + ' · ' + (Math.round((P(e.endDay) - P(e.day)) / 864e5) + 1) + ' days' : ''} · ${e.allDay ? 'All day' : fmt(e.s) + '–' + fmt(e.e)}${e.rec != 'none' ? '<br>Repeats ' + e.rec : ''}${e.loc ? '<br>📍 ' + esc(e.loc) : ''}${e.desc ? '<div class="sub" style="margin-top:6px;white-space:pre-wrap">' + esc(e.desc) + '</div>' : ''}</div>${sl ? `<b>Tasks in this event</b><div style="margin:8px 0 12px">${sl}</div>` : ''}<button class="btn" onclick="openForm('event',${e.id})">Edit event</button>`;
   }
   const t = tasks.find(x => x.id == D.id);
   if (!t) return '';
@@ -2888,6 +2947,15 @@ function snap() {
   F.ed = g('fed') ?? F.ed;
 }
 function redraw() { sheet(formHtml()); }
+function xcRow() {
+  const o = F.id && events.find(x => x.id == F.id);
+  if (F.rec != 'none' || (o && isRecEv(o))) return '';
+  F.xc = (F.xc || []).filter(c => c != F.cal);
+  const opts = calActive().filter(c => c != F.cal);
+  if (!opts.length) return '';
+  return `<div class="sub">Also in</div><div class="row">${opts.map(c => `<button class="chip ${F.xc.includes(c) ? 'on' : ''}" data-val="${esc(c)}" onclick="snap();toggleXc(this.dataset.val);redraw()"><span class="dot" style="background:${CAL[c]}"></span>${esc(tl(c))}</button>`).join('')}</div>`;
+}
+function toggleXc(c) { F.xc = F.xc.includes(c) ? F.xc.filter(x => x != c) : [...F.xc, c]; }
 
 function openForm(kind, fid, pre, at, fromNote) {
   const arr = kind == 'task' ? tasks : events;
@@ -2908,7 +2976,7 @@ function openForm(kind, fid, pre, at, fromNote) {
   const baseDay = view == 'today' ? iso(cur) : iso(TODAY);
   F = {
     kind, id: fid, from: fromNote || null, allDay: !!it?.allDay, t, tag, nt,
-    icon: it?.icon || '', p: it?.p || 0, cal: it?.cal || calActive()[0],
+    icon: it?.icon || '', p: it?.p || 0, cal: it?.cal || calActive()[0], xc: [...(it?.xc || [])],
     loc: it?.loc || '', due: it?.due || '', desc: it?.desc || '',
     newTasks: [], tasks: ev && it ? tasks.filter(x => x.blk == it.id).map(x => x.id) : [],
     d: ev ? (it?.day || baseDay) : (it?.date || ''),
@@ -2937,7 +3005,7 @@ function formHtml() {
 
   let body;
   if (k == 'event') {
-    body = `<div class="sub">Calendar</div><div class="row">${chips(calActive(), F.cal, 'F.cal', x => CAL[x])}</div>
+    body = `<div class="sub">Calendar</div><div class="row">${chips(calActive(), F.cal, 'F.cal', x => CAL[x])}</div>${xcRow()}
 <div class="row"><button class="chip ${F.allDay ? 'on' : ''}" onclick="snap();F.allDay=!F.allDay;redraw()">All day</button></div><div class="sub">Start date</div><input id="fd" type="date" value="${F.d}" onchange="startDayChg()"><div class="sub">End date</div><input id="fed" type="date" value="${F.ed || F.d}" min="${F.d}" onchange="endDayChg()">${F.allDay ? '' : `<div class="row"><input id="fs" type="time" value="${F.s}" onchange="startChg()" style="flex:1;margin:0"><input id="fe" type="time" value="${F.e}" style="flex:1;margin:0"></div>`}${rep}
 ${remSel}<input id="fl" placeholder="Location" value="${esc(F.loc)}" oninput="locSug()" autocomplete="off"><div id="lsug"></div><textarea id="fdsc" placeholder="Description" style="min-height:70px">${esc(F.desc)}</textarea>
 ${F.allDay ? '' : `<div class="sub">Tasks in this event</div><div class="tray" style="margin-bottom:8px">${(F.newTasks || []).map((n, i) => `<span class="tchip" style="--c:${col(n.tag)}"><b class="sy">${SY[0]}</b> ${esc(n.t)} <span class="sub">new</span> <button onclick="snap();F.newTasks.splice(${i},1);redraw()" aria-label="Remove">✕</button></span>`).join('')}${F.tasks.map(i => { const t = tasks.find(x => x.id == i); return t ? `<span class="tchip" style="--c:${col(t.tag)}"><b class="sy">${SY[t.p]}</b> ${esc(t.t)} <button onclick="snap();F.tasks=F.tasks.filter(x=>x!=${i});redraw()" aria-label="Remove">✕</button></span>` : ''; }).join('') || ((F.newTasks || []).length ? '' : '<span class="sub">None yet</span>')}</div><div class="row" style="margin-bottom:8px"><input id="fnewt" placeholder="New task for this event…" onkeydown="if(event.key=='Enter'){event.preventDefault();addNewTask()}"><select id="fnewtag" style="max-width:40%">${Object.keys(L).map(k => `<option value="${esc(k)}" ${(F.ntag || (filt != 'All' ? filt : Object.keys(L)[0])) == k ? 'selected' : ''}>${esc(tl(k))}</option>`).join('')}</select><button class="chip" onclick="addNewTask()">＋ Add</button></div><button class="chip" style="margin-bottom:10px" onclick="startPick()">+ Add tasks</button>`}`;
@@ -3006,7 +3074,7 @@ function save() {
     if ((!ad && ed == F.d && !(e > s)) || !F.d) return toast('Check date and times');
 
     const v = {
-      t, cal: F.cal, day: F.d, endDay: ed, s, e, allDay: ad, rec: F.rec,
+      t, cal: F.cal, xc: F.rec == 'none' ? (F.xc || []).filter(c => c != F.cal) : [], day: F.d, endDay: ed, s, e, allDay: ad, rec: F.rec,
       loc: F.loc.trim(), desc: F.desc.trim(),
       rem: F.rem == 'd' ? undefined : (F.rem === '' ? null : +F.rem)
     };
