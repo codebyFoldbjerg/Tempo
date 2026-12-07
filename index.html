@@ -89,13 +89,13 @@ h3{font-size:15px;margin-bottom:4px}
 .seg{display:flex;background:var(--line);border-radius:12px;padding:3px;margin:6px 16px}
 .seg button{flex:1;padding:7px;border-radius:9px;font-size:13px;color:var(--mute)}
 .seg .on{background:var(--card);color:var(--ink);font-weight:600}
-.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 16px 10px;max-width:100%}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 16px 10px;max-width:100%;position:relative;z-index:35}
 .chip{white-space:nowrap;padding:8px 14px;border-radius:99px;border:1px solid var(--line);background:var(--card);font-size:13px}
 .chip.on{background:var(--acc);color:var(--onacc);border-color:var(--acc)}
 .tiny{font-size:12px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);background:var(--bg);white-space:nowrap}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
-.cdd{position:relative}
-.cmenu{position:absolute;right:0;top:42px;z-index:30;min-width:180px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 8px 24px #0003}
+.cdd{position:relative;z-index:40}
+.cmenu{position:absolute;left:0;right:auto;top:42px;z-index:55;min-width:180px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 8px 24px #0003}
 .crow{display:flex;align-items:center;gap:8px;padding:9px 10px;font-size:14px;cursor:pointer}
 .crow input{width:18px;margin:0}
 .empty{color:var(--mute);text-align:center;padding:24px}
@@ -155,7 +155,7 @@ body.task-compact .task .m{font-size:11px;line-height:1.2;margin-top:1px}
 .tk.done,.pill.done,.sl.done,.tchip.done{color:var(--mute)}
 .now{position:absolute;left:-5px;right:0;height:2px;background:#E5484D}
 .now::before{content:"";position:absolute;left:-4px;top:-4px;width:9px;height:9px;border-radius:50%;background:#E5484D}
-.dragging{opacity:.85;box-shadow:0 6px 18px #0004;z-index:20!important}
+.dragging{opacity:.85;box-shadow:0 6px 18px #0004;z-index:20!important;touch-action:none}
 
 /* Week View */
 .dayrow{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
@@ -254,6 +254,9 @@ body.nd-active{user-select:none;-webkit-user-select:none;cursor:grabbing}
   border-radius:28px 28px 0 0;padding:0 18px calc(86px + env(safe-area-inset-bottom,0px));
   max-height:calc(100vh - 20px);overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;
 }
+.panel.plus-compact{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
+.panel.plus-compact h2{margin-bottom:6px;font-size:18px}
+.panel.plus-compact .grab{padding:10px 0 4px}
 .panel h2{font-size:20px;margin-bottom:10px;padding-right:44px}
 .grab{padding:14px 0 8px;cursor:grab;text-align:center;touch-action:none;user-select:none;-webkit-tap-highlight-color:transparent}
 .grab i{display:inline-block;width:42px;height:4px;border-radius:4px;background:var(--line);transition:background .15s}
@@ -277,6 +280,8 @@ textarea{min-height:140px;resize:vertical}
 .delopt span{color:var(--mute);font-size:12.5px;font-weight:400}
 .opts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px;margin-top:8px}
 .opt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:88px;padding:12px 4px;border-radius:16px;background:var(--bg);border:1px solid var(--line);font-size:26px}
+.panel.plus-compact .opts{gap:8px;margin-top:4px}
+.panel.plus-compact .opt{min-height:64px;padding:8px 4px;gap:4px}
 .opt span{font-size:14px;font-weight:600}
 .opt .oi{display:grid;place-items:center;width:30px;height:30px;font-style:normal;font-size:26px;line-height:1}
 .tray{display:flex;flex-wrap:wrap;gap:6px}
@@ -305,12 +310,14 @@ textarea{min-height:140px;resize:vertical}
 </head>
 <body>
 <div id="topbar">
-  <header>
-    <div><h1 id="ttl">Tempo</h1><div class="sub" id="sub"></div></div>
+  <header style="align-items:flex-start;gap:10px">
+    <div style="display:flex;align-items:flex-start;gap:10px">
+      <button class="gear" id="gear" onclick="settingsSheet()" aria-label="Settings" style="margin-top:4px;font-size:20px;line-height:1">⚙︎</button>
+      <div><h1 id="ttl">Tempo</h1><div class="sub" id="sub"></div></div>
+    </div>
     <div class="right" style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
       <div style="display:flex;align-items:center;gap:8px">
         <div class="sync" id="sum"></div>
-        <button class="gear" id="gear" onclick="settingsSheet()" aria-label="Settings">⚙︎</button>
       </div>
       <div class="sync" id="syn" style="justify-content:flex-end"></div>
     </div>
@@ -678,48 +685,13 @@ async function createCalendarEvent(e) {
   } catch (x) { syncFail(x); }
   return e;
 }
-async function moveCalendarEvent(e, fromCal, toCal) {
-  const srcId = calIds[fromCal], dstId = calIds[toCal];
-  if ((!srcId || !dstId) && !DRY_RUN) {
-    throw new Error('Unknown calendar "' + (!srcId ? fromCal : toCal) + '" – cannot move event');
-  }
-  const srcBase = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(srcId || 'primary') + '/events';
-  const dstBase = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(dstId || 'primary') + '/events';
-  const evId = e.rid || e.gid || 'DRY';
-  try {
-    const moved = await googleRequest('POST', srcBase + '/' + encodeURIComponent(evId) + '/move?destination=' + encodeURIComponent(dstId || 'primary'));
-    if (moved && moved.id) {
-      e.gid = moved.id;
-      if (e.rid) e.rid = moved.id;
-    }
-  } catch (_) {
-    const created = await googleRequest('POST', dstBase, eventToGoogle({ ...e, rid: null }));
-    if (created && created.id) {
-      await googleRequest('DELETE', srcBase + '/' + encodeURIComponent(evId)).catch(() => {});
-      e.gid = created.id;
-      e.rid = null;
-    }
-  }
-}
-
-async function updateCalendarEvent(e, mode, prevCal) {
+async function updateCalendarEvent(e, mode) {
   if (!e.gid && !DRY_RUN) return e;
   return withItemLock('event:' + e.id, async () => {
     const calId = calIds[e.cal];
     if (!calId && !DRY_RUN) {
       syncFail(new Error('Unknown calendar "' + e.cal + '" – cannot update event'));
       return e;
-    }
-    if (prevCal && prevCal !== e.cal) {
-      try {
-        await moveCalendarEvent(e, prevCal, e.cal);
-        if (e.rid) {
-          events.forEach(x => { if (x.rid === e.rid && x.cal === prevCal) x.cal = e.cal; });
-        }
-      } catch (x) {
-        syncFail(x);
-        throw x;
-      }
     }
     const base = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(calId || 'primary') + '/events';
     const isRec = !!e.rid || (e.rec && e.rec != 'none');
@@ -2006,6 +1978,7 @@ function dragStart(el, y) {
   dragT = setTimeout(() => {
     const dk = el.dataset.dk, tlEl = $('.tl');
     if (!tlEl) return;
+    el.style.touchAction = 'none';
     if (dk[0] == 'u') {
       const t = tasks.find(x => x.id == +dk.slice(1));
       if (!t) return;
@@ -2023,7 +1996,7 @@ function dragStart(el, y) {
       el.classList.add('dragging');
     }
     if (navigator.vibrate) navigator.vibrate(15);
-  }, 380);
+  }, 260);
 }
 function dragMove(y) {
   const s = dragState;
@@ -2053,6 +2026,7 @@ function dragEnd() {
   dragJust = true;
   setTimeout(() => { dragJust = false; }, 350);
 
+  if (s.el) s.el.style.touchAction = '';
   if (s.k[0] == 'u') {
     s.ghost.remove();
     s.el.classList.remove('dragging');
@@ -2083,6 +2057,7 @@ function dragEnd() {
     updateCalendarEvent(e);
   } else {
     const t = tasks.find(x => x.id == i);
+    if (!t) return;
     if (isRep(t)) {
       askRepeatMove(t, t.date, h, sn);
       render();
@@ -2934,7 +2909,7 @@ function openForm(kind, fid, pre, at, fromNote) {
 
 function formHtml() {
   const k = F.kind, ed = !!F.id, ttl = { task: 'What needs doing?', event: 'Event title', note: 'Write your note…' }[k];
-  const chips = (o, curVal, fn, c) => o.map(x => `<button class="chip ${curVal == x ? 'on' : ''}" onclick="snap();${fn}='${x}';redraw()"><span class="dot" style="background:${c(x)}"></span>${esc(tl(x))}</button>`).join('');
+  const chips = (o, curVal, fn, c) => o.map(x => `<button class="chip ${curVal == x ? 'on' : ''}" data-val="${esc(x)}" onclick="snap();${fn}=this.dataset.val;redraw()"><span class="dot" style="background:${c(x)}"></span>${esc(tl(x))}</button>`).join('');
   const rep = ruleUi();
   const REM = [['', 'Ingen'], ['0', 'Ved start (0 min)'], ['5', '5 min før'], ['15', '15 min før'], ['30', '30 min før'], ['60', '1 time før'], ['1440', '1 dag før']];
   let remOpts = k == 'event' ? [['d', 'Standard (Google)'], ...REM] : REM;
@@ -3020,9 +2995,8 @@ function save() {
     let ev = o, evP = null;
 
     if (o) {
-      const prevCal = o.cal;
       if (isRecEv(o)) {
-        pendEvEdit = { id: o.id, v, prevCal, sn: sn0, F_tasks: [...(F.tasks || [])], F_newTasks: [...(F.newTasks || [])] };
+        pendEvEdit = { id: o.id, v, sn: sn0, F_tasks: [...(F.tasks || [])], F_newTasks: [...(F.newTasks || [])] };
         const pt = ($('#fnewt') || {}).value;
         if (pt && pt.trim()) pendEvEdit.F_newTasks.push({ t: pt.trim(), tag: ($('#fnewtag') || {}).value || Object.keys(L)[0] });
         sheet(`<h2>Edit repeating event</h2>
@@ -3034,7 +3008,7 @@ function save() {
         return;
       }
       Object.assign(o, v);
-      evP = updateCalendarEvent(o, null, prevCal);
+      evP = updateCalendarEvent(o);
     } else {
       ev = { id: id++, ...v };
       events.push(ev);
@@ -3070,17 +3044,54 @@ function save() {
   render();
 }
 
+function syncLinkedTasksWithEvent(ev, mode, oldDay) {
+  const seriesIds = (mode === 'all' && ev.rid)
+    ? events.filter(x => x.rid === ev.rid && x.cal === ev.cal).map(x => x.id)
+    : [ev.id];
+  tasks.forEach(t => {
+    if (!seriesIds.includes(t.blk)) return;
+    if (mode === 'this') {
+      logMove(t, ev.day, null);
+      t.date = ev.day;
+      t.blk = ev.id;
+      if (t.occ === oldDay) t.occ = ev.day;
+    } else if (mode === 'all') {
+      if (oldDay && t.date) {
+        const deltaDays = Math.round((P(ev.day) - P(oldDay)) / 864e5);
+        if (deltaDays !== 0) {
+          const nd = iso(add(P(t.date), deltaDays));
+          logMove(t, nd, null);
+          t.date = nd;
+          if (t.occ) t.occ = iso(add(P(t.occ), deltaDays));
+        }
+      }
+      if (ev.rec && ev.rec !== 'none') {
+        t.rec = ev.rec;
+        if (!t.sid) { t.sid = newSid(); t.occ = t.occ || t.date; }
+      }
+    } else if (mode === 'following') {
+      if (!t.date || t.date >= ev.day) {
+        logMove(t, ev.day, null);
+        t.date = ev.day;
+        t.blk = ev.id;
+      }
+    }
+    updateTask(t);
+  });
+}
+
 async function applyEventEdit(mode) {
   const p = pendEvEdit;
   pendEvEdit = null;
   if (!p) return;
   const o = events.find(x => x.id == p.id);
   if (!o) { close_(); render(); return; }
+  const prevDay = o.day;
   Object.assign(o, p.v);
   close_();
   render();
   try {
-    await updateCalendarEvent(o, mode, p.prevCal);
+    await updateCalendarEvent(o, mode);
   } catch (e) {
     toast('Save failed: ' + e.message);
     return;
@@ -3092,6 +3103,7 @@ async function applyEventEdit(mode) {
     fresh.forEach(x => tasks.unshift(x));
     assignTasksToEvent(o, [...p.F_tasks, ...fresh.map(x => x.id)], null, fresh);
   }
+  syncLinkedTasksWithEvent(o, mode, prevDay);
   synced('Saved (' + mode + ') & synced to Google Calendar', undoTo(p.sn));
   render();
 }
@@ -3232,6 +3244,7 @@ function removeItems(kind, i, mode) {
 /* ================== BUTTONS, VOICE & GESTURES ================== */
 function plusMenu() {
   sheet(`<h2>Create</h2><div class="opts">${[['event', 'Event', "openForm('event')"], ['task', 'Task', "openForm('task')"], ['note', 'Note', "openForm('note')"], ['mic', 'Voice', 'voiceStart()']].map(([k, l, f]) => `<button class="opt" onclick="${f}"><i class="oi">${ico(k)}</i><span>${l}</span></button>`).join('')}</div>`);
+  $('#panel').classList.add('plus-compact');
 }
 function ico(k) {
   const p = {
@@ -3328,10 +3341,10 @@ addEventListener('pointerdown', e => {
   if (el && view == 'today' && !e.target.closest('.st')) dragStart(el, e.clientY);
 });
 addEventListener('pointermove', e => {
-  if (ndState) { ndMove(e.clientX, e.clientY); return; }
-  if (dragState) dragMove(e.clientY);
-  else if (dragT && Math.abs(e.clientY - dragY0) > 10) clearTimeout(dragT);
-});
+  if (ndState) { if (e.cancelable) e.preventDefault(); ndMove(e.clientX, e.clientY); return; }
+  if (dragState) { if (e.cancelable) e.preventDefault(); dragMove(e.clientY); }
+  else if (dragT && Math.abs(e.clientY - dragY0) > 14) clearTimeout(dragT);
+}, { passive: false });
 addEventListener('pointerup', () => { ndEnd(); dragEnd(); });
 addEventListener('pointercancel', () => { ndEnd(); dragEnd(); });
 
