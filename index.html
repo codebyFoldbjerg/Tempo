@@ -678,13 +678,48 @@ async function createCalendarEvent(e) {
   } catch (x) { syncFail(x); }
   return e;
 }
-async function updateCalendarEvent(e, mode) {
+async function moveCalendarEvent(e, fromCal, toCal) {
+  const srcId = calIds[fromCal], dstId = calIds[toCal];
+  if ((!srcId || !dstId) && !DRY_RUN) {
+    throw new Error('Unknown calendar "' + (!srcId ? fromCal : toCal) + '" – cannot move event');
+  }
+  const srcBase = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(srcId || 'primary') + '/events';
+  const dstBase = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(dstId || 'primary') + '/events';
+  const evId = e.rid || e.gid || 'DRY';
+  try {
+    const moved = await googleRequest('POST', srcBase + '/' + encodeURIComponent(evId) + '/move?destination=' + encodeURIComponent(dstId || 'primary'));
+    if (moved && moved.id) {
+      e.gid = moved.id;
+      if (e.rid) e.rid = moved.id;
+    }
+  } catch (_) {
+    const created = await googleRequest('POST', dstBase, eventToGoogle({ ...e, rid: null }));
+    if (created && created.id) {
+      await googleRequest('DELETE', srcBase + '/' + encodeURIComponent(evId)).catch(() => {});
+      e.gid = created.id;
+      e.rid = null;
+    }
+  }
+}
+
+async function updateCalendarEvent(e, mode, prevCal) {
   if (!e.gid && !DRY_RUN) return e;
   return withItemLock('event:' + e.id, async () => {
     const calId = calIds[e.cal];
     if (!calId && !DRY_RUN) {
       syncFail(new Error('Unknown calendar "' + e.cal + '" – cannot update event'));
       return e;
+    }
+    if (prevCal && prevCal !== e.cal) {
+      try {
+        await moveCalendarEvent(e, prevCal, e.cal);
+        if (e.rid) {
+          events.forEach(x => { if (x.rid === e.rid && x.cal === prevCal) x.cal = e.cal; });
+        }
+      } catch (x) {
+        syncFail(x);
+        throw x;
+      }
     }
     const base = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(calId || 'primary') + '/events';
     const isRec = !!e.rid || (e.rec && e.rec != 'none');
@@ -2985,8 +3020,9 @@ function save() {
     let ev = o, evP = null;
 
     if (o) {
+      const prevCal = o.cal;
       if (isRecEv(o)) {
-        pendEvEdit = { id: o.id, v, sn: sn0, F_tasks: [...(F.tasks || [])], F_newTasks: [...(F.newTasks || [])] };
+        pendEvEdit = { id: o.id, v, prevCal, sn: sn0, F_tasks: [...(F.tasks || [])], F_newTasks: [...(F.newTasks || [])] };
         const pt = ($('#fnewt') || {}).value;
         if (pt && pt.trim()) pendEvEdit.F_newTasks.push({ t: pt.trim(), tag: ($('#fnewtag') || {}).value || Object.keys(L)[0] });
         sheet(`<h2>Edit repeating event</h2>
@@ -2998,7 +3034,7 @@ function save() {
         return;
       }
       Object.assign(o, v);
-      evP = updateCalendarEvent(o);
+      evP = updateCalendarEvent(o, null, prevCal);
     } else {
       ev = { id: id++, ...v };
       events.push(ev);
@@ -3044,7 +3080,7 @@ async function applyEventEdit(mode) {
   close_();
   render();
   try {
-    await updateCalendarEvent(o, mode);
+    await updateCalendarEvent(o, mode, p.prevCal);
   } catch (e) {
     toast('Save failed: ' + e.message);
     return;
