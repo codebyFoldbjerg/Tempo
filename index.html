@@ -60,7 +60,6 @@ h3{font-size:15px;margin-bottom:4px}
 #sum{display:block;line-height:1.45}
 .sync{font-size:12px;color:var(--mute);display:flex;gap:6px;align-items:center}
 .sync i{width:8px;height:8px;border-radius:50%;background:#14A38B}
-.navrow{display:flex;justify-content:space-between;align-items:center;padding:0 16px 6px}
 .nb{width:42px;height:36px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:20px}
 
 /* Bottom Navigation & FAB */
@@ -306,22 +305,45 @@ textarea{min-height:140px;resize:vertical}
   font-size:13px;z-index:80;opacity:0;pointer-events:none;transition:.25s;
 }
 .toast.on{opacity:1}
+
+/* Header v2: row 1 title+actions, row 2 #navrow, row 3 #subhead */
+header{padding:12px 4px 0 16px;display:flex;align-items:center;justify-content:space-between;min-height:60px}
+header .hl{display:flex;align-items:baseline;gap:8px;min-width:0}
+header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .sub{white-space:nowrap}
+.sdot{width:8px;height:8px;border-radius:50%;background:#14A38B;align-self:center;flex:none}
+.hr{display:flex;flex:none}
+.hb{width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink)}
+#navrow{display:flex;align-items:center;gap:8px;min-height:46px;padding:0 16px 10px}
+#navrow .spacer{flex:1}
+.mu{color:var(--mute);font-size:13px}
+.d{width:32px;height:40px;display:inline-flex;align-items:center;justify-content:center;padding:0;flex:none}
+.d i{width:16px;height:16px;border-radius:50%;background:var(--k);box-sizing:border-box}
+.d.off i{background:none;border:2px solid var(--k)}
+#topbar .nb{display:none}
+@media (pointer:fine){#topbar .nb{display:inline-flex;align-items:center;justify-content:center}}
+#topbar .nb,#topbar .chip,#topbar .sortsel{height:36px;border-radius:12px;font-size:13px}
+#topbar .nb{width:42px;padding:0;font-size:20px}
+#topbar .chip{display:inline-flex;align-items:center;gap:0;padding:0 14px}
+#topbar .sortsel{padding:0 10px;background:var(--card)}
+#topbar .chip.od{color:#E5484D;border-color:color-mix(in srgb,#E5484D 40%,var(--line));background:color-mix(in srgb,#E5484D 10%,var(--card));pointer-events:none}
+#subhead .seg{margin:0 16px 10px}
+#subhead .seg button{height:30px;padding:0}
+#subhead .chips{padding:0 16px 10px}
+#subhead .r3{padding:0 16px 10px;font-size:13px}
+#topbar.mini #navrow,#topbar.mini #subhead{display:none}
+.srow{display:flex;align-items:center;gap:10px;width:100%;padding:10px 4px;text-align:left;border-bottom:1px solid var(--line)}
+.srow .sx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow .mu{flex:none}
 </style>
 </head>
 <body>
 <div id="topbar">
-  <header style="align-items:flex-start;gap:10px">
-    <div style="display:flex;align-items:flex-start;gap:10px">
-      <button class="gear" id="gear" onclick="settingsSheet()" aria-label="Settings" style="margin-top:4px;font-size:20px;line-height:1">⚙︎</button>
-      <div><h1 id="ttl">Tempo</h1><div class="sub" id="sub"></div></div>
-    </div>
-    <div class="right" style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
-      <div style="display:flex;align-items:center;gap:8px">
-        <div class="sync" id="sum"></div>
-      </div>
-      <div class="sync" id="syn" style="justify-content:flex-end"></div>
-    </div>
+  <header>
+    <div class="hl"><h1 id="ttl">Tempo</h1><span class="sub" id="sub"></span><i class="sdot" id="sdot" role="img" aria-label="Sync status"></i></div>
+    <div class="hr"><button class="hb" onclick="searchSheet()" aria-label="Search"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button><button class="hb" id="gear" onclick="moreMenu()" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5.5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="18.5" r="1.8"/></svg></button></div>
   </header>
+  <div class="sync" id="syn" style="display:none"></div>
   <div class="navrow" id="navrow"></div>
   <div id="subhead"></div>
 </div>
@@ -1035,7 +1057,7 @@ let calOff = new Set(), findOff = new Set(), noteMode = false, noteSelIds = new 
 let showHold = false, lpT = null, lpFired = false, dragState = null, dragJust = false;
 let lastN = 1, noteDragOn = false, taskMode = false, taskSelIds = new Set();
 let ndState = null, restoreList = [], calHide = new Set(), calOpen = false;
-let monMode = 'events', pickMode = false, pickSel = new Set(), pickBack = 'today';
+let pickMode = false, pickSel = new Set(), pickBack = 'today';
 let wkMode = 'events', view = 'today', filt = 'All', sortBy = 'date', showDone = false;
 let nSel = new Set(), filtQ = '', filtObj = null, F = {}, D = {}, noteTagMenuOpen = false;
 
@@ -1098,6 +1120,8 @@ function updSyn() {
     : DRY_RUN ? '<i style="background:#E8A317"></i>Dry run: nothing is sent'
     : USE_DUMMY_DATA ? '<i></i>Demo data'
     : '<i></i>Synced';
+  const si = $('#syn i');
+  $('#sdot').style.background = (si && si.style.background) || '';
 }
 function synced(m, u) {
   if (!navigator.onLine) {
@@ -1136,8 +1160,7 @@ function render() {
   const cal = ['today', 'week', 'month'].includes(view);
   let t, s = '';
   if (view == 'today') {
-    t = iso(cur) == iso(TODAY) ? 'Today' : cur.toLocaleDateString('en', { weekday: 'long' });
-    s = cur.toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' });
+    t = cur.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(cur.getFullYear() != TODAY.getFullYear() ? { year: 'numeric' } : {}) });
   } else if (view == 'week') {
     const a = wk(cur), b = add(a, 6);
     t = 'Week ' + wn(cur);
@@ -1150,13 +1173,11 @@ function render() {
   $('#ttl').textContent = t;
   $('#sub').textContent = s;
   $('#ttl').onclick = cal ? dateSheet : null;
-  $('#sum').innerHTML = sumHtml();
   $('#fab').style.display = pickMode ? 'none' : '';
   $('#gear').style.display = '';
-  $('#navrow').innerHTML = cal
-    ? `<button class="nb" onclick="shift(-1)" aria-label="Previous">‹</button><button class="chip" onclick="cur=new Date(TODAY);render()">Today</button><button class="nb" onclick="shift(1)" aria-label="Next">›</button>${tkMenuHtml()}${calMenuHtml()}`
-    : '';
   const v = ({ today: vDay, week: vWeek, month: vMonth, tasks: vTasks, notes: vNotes })[view]();
+  $('#navrow').innerHTML = cal ? calNav() : (v && v.nav) || '';
+  if (scrollY < 24) $('#topbar').classList.remove('mini');
   $('#subhead').innerHTML = (v && v.head) || '';
   $('#main').innerHTML = (v && v.body) || '';
 }
@@ -1227,7 +1248,7 @@ function vDay() {
     : '';
 
   return {
-    head: '',
+    head: nextLine(),
     body: `<div class="pad">${topRow}<div class="tl" onclick="gapTap(event)" style="height:${(HE - HS) * PX}px;margin-bottom:18px">${h}${evs}${tms}${now}</div><b>Pending tasks</b> <span class="sub">planned earlier, not completed</span><div style="margin-top:8px">${pend || '<div class="empty">All caught up.</div>'}</div></div>`
   };
 }
@@ -1277,7 +1298,7 @@ function match(d, f) {
 }
 function vMonth() {
   const y = cur.getFullYear(), m = cur.getMonth(), n = new Date(y, m + 1, 0).getDate();
-  const lead = (new Date(y, m, 1).getDay() + 6) % 7, em = monMode == 'events', slot = {}, rowLn = {};
+  const lead = (new Date(y, m, 1).getDay() + 6) % 7, em = true, slot = {}, rowLn = {};
 
   if (em) {
     const lanes = {};
@@ -1312,10 +1333,10 @@ function vMonth() {
   for (let i = 0; i < lead; i++) c += '<div></div>';
 
   for (let d = 1; d <= n; d++) {
-    const dt = new Date(y, m, d), k0 = iso(dt), h = hrs(evVis(dt)), a = allOn(dt).filter(tagVis);
-    const hit = filtObj && match(dt, filtObj), vn = fo[k0] || 0, sh = monMode == 'hours' ? h * 9 : (a.length + vn) * 12;
+    const dt = new Date(y, m, d), k0 = iso(dt);
+    const hit = filtObj && match(dt, filtObj), vn = fo[k0] || 0;
     if (hit) cnt++;
-    const evm = monMode == 'events', ln = evm ? (rowLn[Math.floor((lead + d - 1) / 7)] || 0) : 0;
+    const evm = true, ln = rowLn[Math.floor((lead + d - 1) / 7)] || 0;
     const elAll = evVis(dt).filter(e => !(evm && isMulti(e)));
     const el = elAll.slice().sort((a, b) => (/⚠️/.test(a.t) ? 0 : 1) - (/⚠️/.test(b.t) ? 0 : 1) || a.s - b.s);
     const room = Math.max(1, 4 - ln), cap = el.length > room ? Math.max(1, room - 1) : room;
@@ -1323,11 +1344,11 @@ function vMonth() {
     const dd = tasks.filter(t => tagVis(t) && t.due == k0 && t.p < 2).length;
     const isWeekend = [0, 6].includes(dt.getDay());
 
-    c += `<button class="cell ${evm ? 'evm' : ''} ${hit ? 'hl' : ''} ${k0 == iso(TODAY) ? 'today' : ''} ${isWeekend ? 'weekend' : ''}" ${evm ? '' : `style="background:color-mix(in srgb,#2F6FED ${Math.min(50, sh)}%,var(--card))"`} onclick="cur=new Date(${y},${m},${d});go('today')">${dd ? `<i class="ddl">${'!'.repeat(dd)}</i>` : ''}<b>${d}</b>${evm ? bars + el.slice(0, cap).map(e => `<span class="mev" style="--c:${ec(e)}">${esc(e.t)}</span>`).join('') + (el.length > cap ? `<span class="more">+${el.length - cap} more</span>` : '') + (vn ? `<span class="more">\u21BB ${vn}</span>` : '') : `<span class="sub">${h ? h.toFixed(1) + ' h' : '&nbsp;'}</span><span class="sub">${a.length || vn ? (a.length ? a.filter(t => t.p == 2).length + '/' + a.length : '') + (vn ? ' \u21BB' + vn : '') : ''}</span>`}</button>`;
+    c += `<button class="cell evm ${hit ? 'hl' : ''} ${k0 == iso(TODAY) ? 'today' : ''} ${isWeekend ? 'weekend' : ''}" onclick="cur=new Date(${y},${m},${d});go('today')">${dd ? `<i class="ddl">${'!'.repeat(dd)}</i>` : ''}<b>${d}</b>${bars + el.slice(0, cap).map(e => `<span class="mev" style="--c:${ec(e)}">${esc(e.t)}</span>`).join('') + (el.length > cap ? `<span class="more">+${el.length - cap} more</span>` : '') + (vn ? `<span class="more">\u21BB ${vn}</span>` : '')}</button>`;
   }
 
   return {
-    head: `<div class="chips"><button class="chip" onclick="findSheet()">Find time</button><button class="chip ${monMode == 'hours' ? 'on' : ''}" onclick="monMode='hours';render()">Hours booked</button><button class="chip ${monMode == 'tasks' ? 'on' : ''}" onclick="monMode='tasks';render()">Task load</button><button class="chip ${monMode == 'events' ? 'on' : ''}" onclick="monMode='events';render()">Events</button>${filtQ ? `<button class="chip" onclick="applyPreset(-1)">${esc(filtQ)} · ${cnt} days ✕</button>` : ''}</div>`,
+    head: filtQ ? `<div class="chips">` + `<button class="chip" onclick="applyPreset(-1)">${esc(filtQ)} · ${cnt} days ✕</button>` + `</div>` : '',
     body: `<div class="grid monthgrid">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<div class="gh">${x}</div>`).join('')}${c}</div>`
   };
 }
@@ -1551,10 +1572,7 @@ const secHead=(n,cnt)=>{const isCol=!!collapsed[n];return `<div class="sechd" da
 const list=secs.filter(x=>x[1].length).map(([n,a])=>secHead(n,a.length)+(collapsed[n]?'':body(n,a))).join('');
 const bar=pm?`<div class="pickbar"><span>Select tasks (${pickSel.size})</span><span><button class="chip" onclick="cancelPick()">Cancel</button> <button class="chip" style="font-weight:700" onclick="confirmPick()">Confirm</button></span></div>`
 :taskMode?`<div class="pickbar"><span>${taskSelIds.size} selected</span><span><button class="chip" onclick="taskMode=false;render()">Cancel</button> <button class="chip" onclick="moveSel('${iso(TODAY)}')">Today</button> <button class="chip" onclick="taskDateSheet()">Date…</button></span></div>`:'';
-return {head:bar+`<div class="chips">${['All',...Object.keys(L)].map(k=>`<button class="chip ${filt==k?'on':''}" data-tag="${esc(k)}" onclick="filt=this.dataset.tag;render()">${k!='All'?`<span class="dot" style="background:${col(k)}"></span>`:''}${esc(tl(k))}</button>`).join('')}</div>
-<div class="pad" style="padding-top:0;padding-bottom:0"><div class="row" style="margin-bottom:2px">
-<select class="sortsel" onchange="S.taskView=this.value;persist();render()">${[['full','Full overview'],['week','One Week'],['month','One Month']].map(([k,l])=>`<option value="${k}" ${tv==k?'selected':''}>${l}</option>`).join('')}</select>
-${pm?'':`<button class="chip ${showDone?'on':''}" onclick="showDone=!showDone;render()" title="Show completed">✓</button><button class="chip ${S.showInfo?'on':''}" onclick="S.showInfo=!S.showInfo;persist();render()" title="Compact task list">Info</button>`}</div></div>`, body:`<div class="pad">${list||'<div class="empty">No tasks here yet. Tap + to add one.</div>'}</div>`}}
+return {head:bar+`<div class="chips">${odChip()}${['All',...Object.keys(L)].map(k=>`<button class="chip ${filt==k?'on':''}" data-tag="${esc(k)}" onclick="filt=this.dataset.tag;render()">${k!='All'?`<span class="dot" style="background:${col(k)}"></span>`:''}${esc(tl(k))}</button>`).join('')}</div>`, nav:`<select class="sortsel" onchange="S.taskView=this.value;persist();render()">${[['full','Full overview'],['week','One Week'],['month','One Month']].map(([k,l])=>`<option value="${k}" ${tv==k?'selected':''}>${l}</option>`).join('')}</select><span class="spacer"></span>${pm?'':`<button class="chip ${showDone?'on':''}" onclick="showDone=!showDone;render()" title="Show completed">✓</button><button class="chip ${S.showInfo?'on':''}" onclick="S.showInfo=!S.showInfo;persist();render()" title="Compact task list">Info</button>`}`, body:`<div class="pad">${list||'<div class="empty">No tasks here yet. Tap + to add one.</div>'}</div>`}}
 function toggleSection(name) {
   S.collapsedSections = S.collapsedSections || {};
   S.collapsedSections[name] = !S.collapsedSections[name];
@@ -1594,7 +1612,8 @@ function vNotes() {
   const tagBtn = `<div class="cdd" style="position:relative"><button class="chip ${cnt ? 'on' : ''}" onclick="event.stopPropagation();toggleTagMenu()">Tags${cnt ? ' (' + cnt + ')' : ' ▾'}</button>${noteTagMenuOpen ? `<div class="cmenu" style="min-width:220px">${tagList.map(t => `<label class="crow"><input type="checkbox" data-nt="${esc(t)}" ${nSel.has(t) ? 'checked' : ''} onchange="toggleNoteTag(this.dataset.nt)"><span class="dot" style="background:#6B7587"></span>${esc(t)}</label>`).join('')}<div class="row" style="padding:6px 10px;margin:0"><button class="chip" onclick="selectAllNoteTags()">All</button><button class="chip" onclick="clearNoteTags()">Clear</button></div></div>` : ''}</div>`;
 
   return {
-    head: bar + `<div class="chips">${tagBtn}<button class="chip ${showHold ? 'on' : ''}" onclick="showHold=!showHold;render()">On hold</button><button class="chip ${noteDragOn ? 'on' : ''}" onclick="noteDragOn=!noteDragOn;noteMode=false;render()" aria-label="Drag mode" title="Drag notes">⋮⋮</button></div>`,
+    head: bar,
+    nav: `${tagBtn}<span class="spacer"></span><button class="chip ${showHold ? 'on' : ''}" onclick="showHold=!showHold;render()">On hold</button><button class="chip ${noteDragOn ? 'on' : ''}" onclick="noteDragOn=!noteDragOn;noteMode=false;render()" aria-label="Drag mode" title="Drag notes">⋮⋮</button>`,
     body: `<div class="pad">${sec || '<div class="empty">No notes to show. Tap + to add one.</div>'}${noteDragOn ? '<div class="sd" style="text-align:center">Drag mode is on: press and hold the \u283F handle, then drag a note onto a tag to move it, or onto the middle of another note to indent it. A red border means "top level". Swipe anywhere else to scroll.</div>' : ''}</div>`
   };
 }
@@ -3243,7 +3262,7 @@ function removeItems(kind, i, mode) {
 
 /* ================== BUTTONS, VOICE & GESTURES ================== */
 function plusMenu() {
-  sheet(`<h2>Create</h2><div class="opts">${[['event', 'Event', "openForm('event')"], ['task', 'Task', "openForm('task')"], ['note', 'Note', "openForm('note')"], ['mic', 'Voice', 'voiceStart()']].map(([k, l, f]) => `<button class="opt" onclick="${f}"><i class="oi">${ico(k)}</i><span>${l}</span></button>`).join('')}</div>`);
+  sheet(`<h2>Create</h2><div class="opts">${[['event', 'Event', "openForm('event')"], ['task', 'Task', "openForm('task')"], ['note', 'Note', "openForm('note')"], ['find', 'Find time', 'findSheet()'], ['mic', 'Voice', 'voiceStart()']].map(([k, l, f]) => `<button class="opt" onclick="${f}"><i class="oi">${ico(k)}</i><span>${l}</span></button>`).join('')}</div>`);
   $('#panel').classList.add('plus-compact');
 }
 function ico(k) {
@@ -3251,6 +3270,7 @@ function ico(k) {
     event: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
     task: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     note: '<path d="M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19z"/>',
+    find: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'
   }[k];
   return `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
@@ -3375,6 +3395,71 @@ document.addEventListener('click', e => {
 loadState();
 render();
 startApp();
+
+/* ================== HEADER v2 ================== */
+function calDots() {
+  return calActive().map(c => `<button class="d ${calHide.has(c) ? 'off' : ''}" style="--k:${CAL[c]}" data-cal="${esc(c)}" onclick="dotTap(this.dataset.cal)" aria-label="${esc(c)}" aria-pressed="${!calHide.has(c)}"><i></i></button>`).join('');
+}
+function dotTap(c) { toggleCal(c); toast(c + (calHide.has(c) ? ' hidden' : ' shown')); }
+function calNav() {
+  const todayBtn = '<button class="chip on" onclick="cur=new Date(TODAY);render()">Today</button>';
+  let left;
+  if (view == 'today') left = iso(cur) == iso(TODAY) ? `<span class="mu">Week ${wn(cur)}</span>` : todayBtn;
+  else if (view == 'week') left = iso(wk(cur)) == iso(wk(TODAY)) ? '<span class="mu">This week</span>' : todayBtn;
+  else left = cur.getFullYear() == TODAY.getFullYear() && cur.getMonth() == TODAY.getMonth() ? '<span class="mu">This month</span>' : todayBtn;
+  return `<button class="nb" onclick="shift(-1)" aria-label="Previous">‹</button>${left}<button class="nb" onclick="shift(1)" aria-label="Next">›</button><span class="spacer"></span>${calDots()}<button class="d" onclick="visSheet()" aria-label="Choose calendars and task lists"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>`;
+}
+function visSheet() {
+  const row = (attr, on, fn, color, name) => `<label class="crow"><input type="checkbox" ${attr} ${on ? 'checked' : ''} onchange="${fn}"><span class="dot" style="background:${color}"></span>${name}</label>`;
+  sheet(`<h2>Show</h2><div class="sec"><div class="sh">Calendars</div><div class="calset">${calActive().map(c => row(`data-cal="${esc(c)}"`, !calHide.has(c), 'toggleCal(this.dataset.cal)', CAL[c], esc(c))).join('')}${row('', S.holidays, 'S.holidays=this.checked;render()', '#9AA3B2', 'Danish holidays')}</div></div><div class="sec"><div class="sh">Task lists</div><div class="calset">${Object.keys(L).map(t => row(`data-t="${esc(t)}"`, !tkHide.has(t), 'toggleTkHide(this.dataset.t)', col(t), esc(tl(t)))).join('')}</div></div>`);
+}
+function nextLine() {
+  if (iso(cur) != iso(TODAY)) return '';
+  const k = iso(TODAY), n = new Date(), nh = n.getHours() + n.getMinutes() / 60;
+  const ev = evVis(TODAY).map(e => evSpan(e, k)).filter(e => !e.allDay && e.e > nh).sort((a, b) => a.s - b.s);
+  let h = 'Nothing more today ✓';
+  if (ev.length) {
+    const e = ev[0], m = Math.round((e.s - nh) * 60);
+    h = e.s <= nh ? `<b>Now</b> ${esc(e.t)} <span class="mu">· until ${fmt(e.e)}</span>`
+      : `<b>Next</b> ${fmt(e.s)} ${esc(e.t)} <span class="mu">· in ${m >= 60 ? Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : '') : m + 'm'}</span>`;
+  }
+  return `<div class="r3">${h}</div>`;
+}
+function odChip() {
+  const n = tasks.filter(t => tagVis(t) && t.due && t.due < iso(TODAY) && t.p < 2).length;
+  return n ? `<span class="chip od">${n} overdue</span>` : '';
+}
+function moreMenu() {
+  sheet(`<h2>Menu</h2><div class="sync" style="margin:4px 0 14px">${$('#syn').innerHTML}</div><div class="opts"><button class="opt" onclick="settingsSheet()"><i class="oi" style="font-size:26px">⚙︎</i><span>Settings</span></button></div>`);
+}
+function searchSheet() {
+  sheet(`<h2>Search</h2><input id="sq" type="search" placeholder="Events, tasks and notes" oninput="searchRun(this.value)" autocomplete="off"><div id="sres"></div>`);
+  setTimeout(() => { const q = $('#sq'); if (q) q.focus(); }, 80);
+}
+function searchRun(q) {
+  q = q.trim().toLowerCase();
+  const box = $('#sres');
+  if (!q) { box.innerHTML = ''; return; }
+  const hit = x => (x || '').toLowerCase().includes(q);
+  const row = (k, id, ttl, meta, c) => `<button class="srow" onclick="detail('${k}',${id})"><span class="dot" style="background:${c}"></span><span class="sx">${esc(ttl)}</span><span class="mu">${esc(meta)}</span></button>`;
+  const sec = (h, a) => a.length ? `<div class="sh" style="margin-top:12px">${h}</div>${a.join('')}` : '';
+  const ev = events.filter(e => !e.hol && (hit(e.t) || hit(e.loc) || hit(e.desc))).sort((a, b) => a.day.localeCompare(b.day)).slice(0, 15)
+    .map(e => row('event', e.id, e.t, e.day + (e.allDay ? '' : ' ' + fmt(e.s)), CAL[e.cal] || '#4285F4'));
+  const tk = tasks.filter(t => hit(t.t)).slice(0, 15).map(t => row('task', t.id, t.t, t.due || t.tag || '', col(t.tag)));
+  const nt = notes.filter(n => hit(n.t)).slice(0, 15).map(n => row('note', n.id, n.t.split('\n')[0], n.tag || '', col(n.tag)));
+  box.innerHTML = sec('Events', ev) + sec('Tasks', tk) + sec('Notes', nt) || '<div class="sub" style="padding:12px 0">No matches</div>';
+}
+(function () {
+  let last = 0, lock = 0, up = 0;
+  addEventListener('scroll', () => {
+    const y = scrollY, tb = $('#topbar'), now = Date.now(), d = y - last;
+    last = y;
+    if (now < lock) return;
+    up = d < 0 ? up + d : 0;
+    if (!tb.classList.contains('mini') && d > 0 && y > 120) { tb.classList.add('mini'); lock = now + 350; up = 0; }
+    else if (tb.classList.contains('mini') && (y < 24 || up < -30)) { tb.classList.remove('mini'); lock = now + 350; up = 0; }
+  }, { passive: true });
+})();
 </script>
 </body>
 </html>
