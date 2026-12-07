@@ -1117,7 +1117,7 @@ let nSel = new Set(), filtQ = '', filtObj = null, F = {}, D = {}, noteTagMenuOpe
 let S = {
   target: 6, start: 6, end: 24, theme: 'system', sumMode: 'visible', sumCals: [],
   planStart: null, planEnd: null, goal: 75, tagColors: {}, showInfo: true,
-  holidays: false, placesKey: '', noteTagOrder: [], collapsedSections: {}, taskView: 'full', sortBy: 'date'
+  holidays: false, findDur: [0.5, 1, 2], placesKey: '', noteTagOrder: [], collapsedSections: {}, taskView: 'full', sortBy: 'date'
 };
 
 const col = t => (S.tagColors && S.tagColors[t]) || L[t] || '#6B7587';
@@ -1926,7 +1926,7 @@ ${S.sumMode == 'selected' ? `<div class="calset">${ck(calActive(), c => S.sumCal
 <div class="sd">Plan % time span (only events count, not tasks)</div>
 <div class="row"><select style="flex:1;margin:0" onchange="setS('planStart',this.value===''?null:+this.value)"><option value="" ${S.planStart == null ? 'selected' : ''}>Day view (${fmt(S.start)})</option>${hrOpts(S.planStart, 0, 22)}</select><span>to</span><select style="flex:1;margin:0" onchange="setS('planEnd',this.value===''?null:+this.value)"><option value="" ${S.planEnd == null ? 'selected' : ''}>Day view (${fmt(S.end)})</option>${hrOpts(S.planEnd, 1, 24)}</select></div>
 <div class="sd">Goal: Plan % that counts as well planned</div><div class="row"><input type="number" min="1" max="100" value="${S.goal}" style="width:90px;margin:0" onchange="setS('goal',Math.max(1,Math.min(100,+this.value||75)))"><span>%</span></div></div>
-<div class="sec"><div class="sh">Find time</div><div class="sd">Calendars checked by Find time</div><div class="calset">${ck(calActive(), c => !findOff.has(c), 'toggleFind')}</div></div>
+<div class="sec"><div class="sh">Find time</div><div class="sd">Calendars checked by Find time</div><div class="calset">${ck(calActive(), c => !findOff.has(c), 'toggleFind')}</div><div class="sd" style="margin-top:12px">Duration buttons (hours)</div><div class="row">${S.findDur.map((h, i) => `<input type="number" min="0.25" max="8" step="0.25" value="${h}" style="flex:1;margin:0" onchange="setFindDur(${i},this.value)" aria-label="Duration ${i + 1} in hours">`).join('')}</div></div>
 <div class="sec"><div class="sh">Appearance</div><div class="row">${['system', 'light', 'dark'].map(m => `<button class="chip ${S.theme == m ? 'on' : ''}" onclick="setTheme('${m}')">${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</div></div>
 <div class="sec"><div class="sh">Reminders</div><div class="sd">Event reminders are saved in Google Calendar, which shows and sends them. Tempo sends no notifications of its own.</div></div>
 <div class="sec"><div class="sh">Location search</div><div class="sd">Optional Google Places API key (enable Places API (New) and billing, restrict the key to this site). Without it you can still type locations by hand.</div><input placeholder="API key" value="${esc(S.placesKey || '')}" onchange="S.placesKey=this.value.trim();persist()"></div>
@@ -2237,6 +2237,7 @@ function loadState() {
   S.noteTagOrder = S.noteTagOrder || [];
   S.tagColors = S.tagColors || {};
   S.holidays = !!S.holidays;
+  S.findDur = Array.isArray(S.findDur) && S.findDur.length == 3 ? S.findDur.map(h => Math.min(8, Math.max(0.25, +h || 1))) : [0.5, 1, 2];
   S.placesKey = S.placesKey || '';
   S.taskView = S.taskView || 'full';
   sortBy = S.sortBy || sortBy || 'date';
@@ -2817,7 +2818,7 @@ function freeSlots(f) {
   }
   return out;
 }
-function findSheet() {
+function findAdv() {
   sheet(`<h2>Find time</h2><input id="fq" placeholder="e.g. find tid i morgen · find time next Friday afternoon" onkeydown="if(event.key=='Enter')findGo()"><button class="btn" onclick="findGo()">Search</button><div class="sub" style="margin:10px 0">Danish or English. Or pick a ready-made search:</div>${PRE.map((p, i) => `<button class="chip" style="display:block;width:100%;text-align:left;padding:12px 14px;margin-bottom:8px;border-radius:14px" onclick="applyPreset(${i})"><b>${p.n}</b><div class="sub">${p.d} · ${fmt(p.win[0])}–${fmt(p.win[1])}</div></button>`).join('')}${filtObj ? '<button class="chip" onclick="applyPreset(-1)">Clear highlight</button>' : ''}`);
 }
 function findGo() {
@@ -2988,7 +2989,7 @@ function openForm(kind, fid, pre, at, fromNote) {
   if (at) {
     F.d = at.d || baseDay;
     F.s = t24(at.s);
-    if (ev) F.e = t24(Math.min(at.s + 1, 23.75));
+    if (ev) F.e = t24(at.e != null ? at.e : Math.min(at.s + 1, 23.75));
   }
   if (ev) F.ed = (it && !at && it.endDay && it.endDay > it.day) ? it.endDay : F.d;
   redraw();
@@ -3528,6 +3529,52 @@ function searchRun(q) {
     else if (tb.classList.contains('mini') && (y < 24 || up < -30)) { tb.classList.remove('mini'); lock = now + 350; up = 0; }
   }, { passive: true });
 })();
+
+/* ================== FIND FREE TIME ================== */
+let FNDS = { i: 1, range: 'week', part: 'work' }, FP = [];
+const FPARTS = { work: ['Work hours', [8, 17], [1, 2, 3, 4, 5]], morning: ['Morning', [8, 12], null], afternoon: ['Afternoon', [12, 17], null], evening: ['Evening', [17, 21], null], any: ['Anytime', [8, 21], null] };
+const FRANGES = [['week', 'This week'], ['next', 'Next week'], ['two', 'This + next week']];
+const durTxt = h => (+(+h).toFixed(2)) + ' h';
+function setFindDur(i, v) {
+  S.findDur[i] = Math.min(8, Math.max(0.25, Math.round((+v || S.findDur[i]) * 4) / 4));
+  persist();
+}
+function findPicks(n = 5) {
+  const dur = S.findDur[FNDS.i], p = FPARTS[FNDS.part], mon = wk(TODAY);
+  const f = {
+    from: iso(FNDS.range == 'next' ? add(mon, 7) : TODAY),
+    to: iso(FNDS.range == 'week' ? add(mon, 6) : add(mon, 13)),
+    days: p[2], win: p[1], len: dur * 60
+  };
+  const out = [];
+  freeSlots(f).forEach(x => {
+    for (const [a, b] of x.sl) {
+      const st = Math.ceil(a * 4) / 4;
+      if (st + dur <= b + 1e-9) { out.push({ k: x.k, s: st, e: st + dur }); break; }
+    }
+  });
+  return out.slice(0, n);
+}
+function findSheet() {
+  FP = findPicks();
+  const ch = (on, fn, l) => `<button class="chip ${on ? 'on' : ''}" onclick="${fn}">${l}</button>`;
+  sheet(`<h2>Find free time</h2>
+<div class="sub">How long</div><div class="row">${S.findDur.map((h, i) => ch(FNDS.i == i, `FNDS.i=${i};findSheet()`, durTxt(h))).join('')}</div>
+<div class="sub">When</div><div class="row">${FRANGES.map(([k, l]) => ch(FNDS.range == k, `FNDS.range='${k}';findSheet()`, l)).join('')}</div>
+<div class="sub">Time of day</div><div class="row">${Object.entries(FPARTS).map(([k, p]) => ch(FNDS.part == k, `FNDS.part='${k}';findSheet()`, p[0])).join('')}</div>
+<div class="sub" style="margin:12px 0 4px">Suggestions · tap to create an event</div>
+${FP.length ? FP.map((x, i) => `<button class="srow" onclick="findPick(${i})"><span class="sx"><b>${dl(x.k)}</b></span><span>${fmt(x.s)}–${fmt(x.e)}</span></button>`).join('') : '<div class="empty">No free time of that length. Try a shorter duration or another period.</div>'}
+${FP.length ? '<button class="btn" style="margin-top:12px" onclick="findCopy()">Copy suggestions</button>' : ''}
+<button class="chip" style="margin-top:10px" onclick="findAdv()">Advanced search…</button>`);
+}
+function findPick(i) {
+  const x = FP[i];
+  if (x) openForm('event', null, null, { d: x.k, s: x.s, e: x.e });
+}
+function findCopy() {
+  const txt = "I'm free (" + durTxt(S.findDur[FNDS.i]) + '):\n' + FP.map(x => dl(x.k) + ' ' + fmt(x.s) + '–' + fmt(x.e)).join('\n');
+  try { navigator.clipboard.writeText(txt).then(() => toast('Suggestions copied'), () => toast('Could not copy')); } catch (e) { toast('Could not copy'); }
+}
 </script>
 </body>
 </html>
