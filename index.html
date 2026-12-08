@@ -16,6 +16,7 @@
 <link rel="manifest" href="manifest.json">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <title>Tempo – personal planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preconnect" href="https://www.googleapis.com"><link rel="preconnect" href="https://tasks.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap">
 <style>
 :root{
@@ -447,6 +448,7 @@ async function signIn() {
   }
 }
 function signOut() {
+  try { localStorage.removeItem(CACHE_KEY); } catch (e) {}
   const t = _token;
   clearToken();
   try { if (t && window.google && google.accounts) google.accounts.oauth2.revoke(t, () => {}); } catch (e) {}
@@ -491,20 +493,54 @@ function syncFail(e) {
 
 /* ================== SHARED STATE ================== */
 let CAL = {}, L = {}, calIds = {}, listIds = {}, events = [], tasks = [];
+/* Task -> event link is stored in the task note as '📅 <google id>'. For repeating events it is the series id,
+   so match on the event id, a copy id, the series id (rid), or the series id derived from an old occurrence id. */
+function evByGid(g) {
+  const base = g.replace(/_\d{8}(T\d{6}Z?)?$/, '');
+  return events.find(e => e.gid == g)
+    || events.find(e => e.copies && Object.values(e.copies).includes(g))
+    || events.find(e => e.rid && (e.rid == g || e.rid == base))
+    || (base != g ? events.find(e => e.gid == base) : null);
+}
+function linkTasks() {
+  tasks.forEach(t => {
+    if (!t.blkGid) return;
+    const ev = evByGid(t.blkGid);
+    if (ev) { t.blk = ev.id; delete t.blkGid; }
+    /* unresolved links keep blkGid so they are not erased from the Google note on the next save */
+  });
+}
+/* Cache of the last load: shown instantly on startup, then replaced by fresh data. */
+const CACHE_KEY = 'tempo.cache.v1';
+let cacheT = null;
+function saveCache() {
+  if (!dataLoaded || USE_DUMMY_DATA) return;
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ CAL, L, calIds, listIds, events, tasks })); } catch (e) {}
+}
+function loadCache() {
+  try {
+    const o = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+    if (!o || !Array.isArray(o.events) || !Array.isArray(o.tasks)) return false;
+    CAL = o.CAL || {}; L = o.L || {}; calIds = o.calIds || {}; listIds = o.listIds || {}; events = o.events; tasks = o.tasks;
+    id = Math.max(id, ...events.map(e => +e.id || 0), ...tasks.map(t => +t.id || 0)) + 1;
+    return true;
+  } catch (e) { return false; }
+}
+/* Keep the id of an item that was already on screen, so open forms and links stay valid after a refresh. */
+function keepIds(old, fresh) {
+  const m = new Map(old.filter(x => x.gid).map(x => [x.gid, x.id]));
+  fresh.forEach(x => { if (x.gid && m.has(x.gid)) x.id = m.get(x.gid); });
+}
 async function initData() {
   try {
-    CAL = await fetchCalendars();
-    L = await fetchTaskLists();
-    events = await fetchCalendarEvents();
-    tasks = await fetchTasks();
-    tasks.forEach(t => {
-      if (t.blkGid) {
-        const ev = events.find(e => e.gid == t.blkGid);
-        if (ev) t.blk = ev.id;
-        delete t.blkGid;
-      }
-    });
+    const [cal, lists] = await Promise.all([fetchCalendars(), fetchTaskLists()]);
+    CAL = cal; L = lists;
+    const [ev, tk] = await Promise.all([fetchCalendarEvents(), fetchTasks()]);
+    keepIds(events, ev); keepIds(tasks, tk);
+    events = ev; tasks = tk;
+    linkTasks();
     dataLoaded = true;
+    saveCache();
   } catch (e) {
     syncFail(e);
   }
@@ -594,8 +630,9 @@ function taskToGoogle(t) {
   if (t.skip && t.skip.length) n.push('Skip: ' + t.skip.join(','));
   if (t.blk) {
     const ev = events.find(x => x.id == t.blk);
-    if (ev && ev.gid) n.push('📅 ' + ev.gid);
-  }
+    if (ev && ev.gid) n.push('📅 ' + (ev.rid || ev.gid));
+    else if (t.blkGid) n.push('📅 ' + t.blkGid);
+  } else if (t.blkGid) n.push('📅 ' + t.blkGid);
   const g = {
     title: (t.icon ? t.icon + ' ' : '') + t.t,
     notes: n.join('\n'),
@@ -658,24 +695,26 @@ function taskFromGoogle(g, tag, listId) {
 async function fetchCalendars() {
   if (USE_DUMMY_DATA) return dummyCalendars();
   const r = await googleRequest('GET', 'https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=writer');
-  const out = {};
-  calIds = {};
-  r.items.forEach(c => { out[c.summary] = c.backgroundColor; calIds[c.summary] = c.id; });
+  const out = {}, ids = {};
+  r.items.forEach(c => { out[c.summary] = c.backgroundColor; ids[c.summary] = c.id; });
+  calIds = ids;
   return out;
 }
 async function fetchTaskLists() {
   if (USE_DUMMY_DATA) return dummyTaskLists();
-  const def = await googleRequest('GET', 'https://tasks.googleapis.com/tasks/v1/users/@me/lists/@default');
-  const r = await googleRequest('GET', 'https://tasks.googleapis.com/tasks/v1/users/@me/lists?maxResults=100');
+  const [def, r] = await Promise.all([
+    googleRequest('GET', 'https://tasks.googleapis.com/tasks/v1/users/@me/lists/@default'),
+    googleRequest('GET', 'https://tasks.googleapis.com/tasks/v1/users/@me/lists?maxResults=100')
+  ]);
   const pal = ['#2F6FED', '#14A38B', '#E8590C', '#9B51E0', '#D6409F', '#0EA5C6', '#7A8B1F', '#C7842B'];
-  const out = {}, old = L;
-  listIds = {};
+  const out = {}, old = L, ids = {};
   let k = 0;
   r.items.forEach(l => {
     const name = l.id == def.id ? 'Uncategorized' : l.title;
     out[name] = old[name] || (name == 'Uncategorized' ? '#6B7587' : pal[k++ % pal.length]);
-    listIds[name] = l.id;
+    ids[name] = l.id;
   });
+  listIds = ids;
   return out;
 }
 async function fetchCalendarEvents() {
@@ -683,10 +722,9 @@ async function fetchCalendarEvents() {
   const min = encodeURIComponent(add(TODAY, -31).toISOString());
   const max = encodeURIComponent(add(TODAY, 120).toISOString());
   const out = [];
-  for (const name of Object.keys(CAL)) {
-    const r = await googleRequest('GET', 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(calIds[name]) + '/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin=' + min + '&timeMax=' + max);
-    (r.items || []).filter(g => g.status != 'cancelled').forEach(g => out.push(eventFromGoogle(g, name)));
-  }
+  const names = Object.keys(CAL);
+  const res = await Promise.all(names.map(name => googleRequest('GET', 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(calIds[name]) + '/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin=' + min + '&timeMax=' + max)));
+  names.forEach((name, i) => (res[i].items || []).filter(g => g.status != 'cancelled').forEach(g => out.push(eventFromGoogle(g, name))));
   return mergeCopies(out);
 }
 /* Copies of one event in several calendars share extendedProperties.private.tempoGrp; show them as one event. */
@@ -715,11 +753,9 @@ function mergeCopies(out) {
 async function fetchTasks() {
   if (USE_DUMMY_DATA) return dummyTasks();
   const out = [];
-  for (const tag of Object.keys(L)) {
-    if (!listIds[tag]) continue;
-    const r = await googleRequest('GET', 'https://tasks.googleapis.com/tasks/v1/lists/' + listIds[tag] + '/tasks?showCompleted=true&showHidden=true&maxResults=100');
-    (r.items || []).forEach(g => out.push(taskFromGoogle(g, tag, listIds[tag])));
-  }
+  const tags = Object.keys(L).filter(tag => listIds[tag]);
+  const res = await Promise.all(tags.map(tag => googleRequest('GET', 'https://tasks.googleapis.com/tasks/v1/lists/' + listIds[tag] + '/tasks?showCompleted=true&showHidden=true&maxResults=100')));
+  tags.forEach((tag, i) => (res[i].items || []).forEach(g => out.push(taskFromGoogle(g, tag, listIds[tag]))));
   return out;
 }
 
@@ -1010,6 +1046,7 @@ function assignTasksToEvent(ev, ids, evP, fresh) {
       if (ev.rid && !own && !was) needRule = true;
       if (!keep) { logMove(x, ev.day, null); x.date = ev.day; }
       x.blk = ev.id;
+      delete x.blkGid;
       x.time = null;
       if (own) {
         x.rec = own;
@@ -2167,6 +2204,7 @@ function persist() {
   try {
     S.sortBy = sortBy;
     localStorage.setItem('tempo.v1', JSON.stringify({ S, calOff: [...calOff], findOff: [...findOff], notes, nSel: [...nSel], sortBy }));
+    if (dataLoaded) { clearTimeout(cacheT); cacheT = setTimeout(saveCache, 1500); }
   } catch (e) {}
 }
 function loadState() {
@@ -2206,6 +2244,7 @@ function planTask(t, nd, nt, blk) {
   t.date = nd;
   t.time = nt;
   t.blk = blk || null;
+  delete t.blkGid;
   updateTask(t);
 }
 function tpDown(i) {
@@ -2502,6 +2541,7 @@ function closeX() {
 }
 async function startApp() {
   loadStoredToken();
+  if (!USE_DUMMY_DATA && loadCache()) render();
   if (USE_DUMMY_DATA || _token) return initData();
   try { await requestToken(''); } catch (e) { showLoginButton(); return; }
   initData();
