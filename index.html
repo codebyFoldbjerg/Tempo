@@ -324,7 +324,6 @@ header .sub{white-space:nowrap}
 #topbar .nb{width:42px;padding:0;font-size:20px}
 #topbar .chip{display:inline-flex;align-items:center;gap:0;padding:0 14px}
 #topbar .sortsel{padding:0 10px;background:var(--card)}
-#topbar .chip.od{color:#E5484D;border-color:color-mix(in srgb,#E5484D 40%,var(--line));background:color-mix(in srgb,#E5484D 10%,var(--card));pointer-events:none}
 #subhead .seg{margin:0 16px 10px}
 #subhead .seg button{height:30px;padding:0}
 #subhead .chips{padding:0 16px 10px}
@@ -334,6 +333,11 @@ header .sub{white-space:nowrap}
 .srow .sx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .srow .mu{flex:none}
 .xd{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--k);margin:0 3px;vertical-align:middle;box-shadow:0 0 0 1.5px #fffd;flex:none}
+.tmx{display:grid;grid-template-columns:1fr repeat(4,44px);align-items:center;font-size:13px;margin-top:6px}
+.tmx b{text-align:center;font-weight:600;color:var(--mute);padding:10px 0 4px}
+.tmx .mh{text-align:left;color:var(--ink)}
+.tmx .nm{display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:6px 0}
+.tmx input{margin:0;justify-self:center;width:20px;height:20px;padding:0}
 </style>
 </head>
 <body>
@@ -357,9 +361,8 @@ header .sub{white-space:nowrap}
 const DRY_RUN = false;
 const USE_DUMMY_DATA = false;
 const GOOGLE_CLIENT_ID = '929974204584-9mjhgim01rmm1ka0qeh84hnfu5cmelc2.apps.googleusercontent.com';
-const GOOGLE_SCOPES = 'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/tasks https://www.googleapis.com/auth/drive.file';
+const GOOGLE_SCOPES = 'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/tasks';
 const MIN_EV_PX = 22;
-const BACKUP_FILE = 'tempo-notes-backup.md';
 const $ = s => document.querySelector(s);
 
 /* ================== PER-ITEM REQUEST QUEUE ================== */
@@ -511,11 +514,14 @@ function linkTasks() {
   });
 }
 /* Cache of the last load: shown instantly on startup, then replaced by fresh data. */
-const CACHE_KEY = 'tempo.cache.v1';
+const CACHE_KEY = 'tempo.cache.v2';
 let cacheT = null;
 function saveCache() {
   if (!dataLoaded || USE_DUMMY_DATA) return;
-  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ CAL, L, calIds, listIds, events, tasks })); } catch (e) {}
+  try {
+    const js = JSON.stringify({ CAL, L, calIds, listIds, events, tasks });
+    if (js !== lastCache) { localStorage.setItem(CACHE_KEY, js); lastCache = js; }
+  } catch (e) {}
 }
 function loadCache() {
   try {
@@ -531,13 +537,58 @@ function keepIds(old, fresh) {
   const m = new Map(old.filter(x => x.gid).map(x => [x.gid, x.id]));
   fresh.forEach(x => { if (x.gid && m.has(x.gid)) x.id = m.get(x.gid); });
 }
+const NOTE_RE = /^\s*note\b[\s:,.\-–—]*/i;
+const inboxOpen = () => tasks.filter(t => inboxId && t.gl === inboxId && t.p < 2);
+async function moveInbox(items) {
+  let done = 0, fail = 0;
+  for (let i = 0; i < items.length; i += 4) {
+    await Promise.all(items.slice(i, i + 4).map(async t => {
+      const old = t.gid;
+      await updateTask(t);
+      if (t.gl === listIds[t.tag] && t.gid !== old) done++; else fail++;
+    }));
+  }
+  render();
+  return { done, fail };
+}
+async function sortInbox() {
+  if (USE_DUMMY_DATA || !inboxId || !_token) return;
+  const all = inboxOpen();
+  if (!S.tasksMigrated) {
+    if (!all.length) { S.tasksMigrated = true; persist(); return; }
+    return migrateSheet(all.length);
+  }
+  const items = all.filter(t => !NOTE_RE.test(t.t));
+  if (!items.length) return;
+  const r = await moveInbox(items);
+  if (r.done) toast('Moved ' + r.done + ' task' + (r.done == 1 ? '' : 's') + ' from Inbox');
+}
+function migrateSheet(n) {
+  if (isOpen()) return;
+  sheet(`<h2>Move ${n} task${n == 1 ? '' : 's'}?</h2><div class="sd">Tempo now keeps tasks on a list called "Uncategorized Tasks" and uses your default Google Tasks list as an inbox. Your open tasks will be copied to the new list and then removed from the default list. Completed tasks stay where they are.</div><button class="btn" onclick="runMigration()">Move tasks</button><button class="btn alt" onclick="close_()">Not now</button>`);
+}
+async function runMigration() {
+  close_();
+  toast('Moving tasks…');
+  const r = await moveInbox(inboxOpen());
+  if (!r.fail) { S.tasksMigrated = true; persist(); }
+  toast(r.fail ? 'Moved ' + r.done + ', ' + r.fail + ' could not be moved. Tempo will try again next time.' : 'Moved ' + r.done + ' task' + (r.done == 1 ? '' : 's') + ' to Uncategorized Tasks');
+  if (!S.notesMigrated) maybeMigrateNotes();
+}
 async function initData() {
   try {
     const [cal, lists] = await Promise.all([fetchCalendars(), fetchTaskLists()]);
     CAL = cal; L = lists;
-    const [ev, tk] = await Promise.all([fetchCalendarEvents(), fetchTasks()]);
+    if (S.notesMigrated && notesPending()) await syncNotes();
+    const [ev, tk, rn] = await Promise.all([fetchCalendarEvents(), fetchTasks(), S.notesMigrated ? fetchNotes().catch(e => { syncFail(e); return null; }) : null]);
     keepIds(events, ev); keepIds(tasks, tk);
     events = ev; tasks = tk;
+    if (rn) {
+      const made = await importInboxNotes(inboxNoteItems());
+      notes = mergeNotes(rn.concat(made));
+      lastNotesRefresh = Date.now();
+      persist();
+    }
     linkTasks();
     dataLoaded = true;
     saveCache();
@@ -545,6 +596,8 @@ async function initData() {
     syncFail(e);
   }
   render();
+  sortInbox();
+  if (!S.notesMigrated) maybeMigrateNotes();
 }
 
 /* ================== MAPPING ================== */
@@ -700,19 +753,26 @@ async function fetchCalendars() {
   calIds = ids;
   return out;
 }
+let inboxId = null, notesListId = null;
+const LISTS_URL = 'https://tasks.googleapis.com/tasks/v1/users/@me/lists';
 async function fetchTaskLists() {
   if (USE_DUMMY_DATA) return dummyTaskLists();
   const [def, r] = await Promise.all([
-    googleRequest('GET', 'https://tasks.googleapis.com/tasks/v1/users/@me/lists/@default'),
-    googleRequest('GET', 'https://tasks.googleapis.com/tasks/v1/users/@me/lists?maxResults=100')
+    googleRequest('GET', LISTS_URL + '/@default'),
+    googleRequest('GET', LISTS_URL + '?maxResults=100')
   ]);
   const pal = ['#2F6FED', '#14A38B', '#E8590C', '#9B51E0', '#D6409F', '#0EA5C6', '#7A8B1F', '#C7842B'];
-  const out = {}, old = L, ids = {};
+  const items = r.items || [], find = n => items.find(l => (l.title || '').trim().toLowerCase() == n.toLowerCase());
+  /* The Google default list is Tempo's inbox; tasks live on 'Uncategorized Tasks', notes on 'Tempo Notes'. */
+  const ut = find('Uncategorized Tasks') || await googleRequest('POST', LISTS_URL, { title: 'Uncategorized Tasks' });
+  const tn = find('Tempo Notes') || await googleRequest('POST', LISTS_URL, { title: 'Tempo Notes' });
+  inboxId = def.id; notesListId = tn.id;
+  const old = L, out = { Uncategorized: old.Uncategorized || '#6B7587' }, ids = { Uncategorized: ut.id };
   let k = 0;
-  r.items.forEach(l => {
-    const name = l.id == def.id ? 'Uncategorized' : l.title;
-    out[name] = old[name] || (name == 'Uncategorized' ? '#6B7587' : pal[k++ % pal.length]);
-    ids[name] = l.id;
+  items.forEach(l => {
+    if (l.id == def.id || l.id == tn.id || l.id == ut.id) return;
+    out[l.title] = old[l.title] || pal[k++ % pal.length];
+    ids[l.title] = l.id;
   });
   listIds = ids;
   return out;
@@ -750,12 +810,22 @@ function mergeCopies(out) {
   });
   return res;
 }
+async function fetchAllTasks(listId) {
+  let items = [], tok = '';
+  do {
+    const r = await googleRequest('GET', 'https://tasks.googleapis.com/tasks/v1/lists/' + listId + '/tasks?showCompleted=true&showHidden=true&maxResults=100' + (tok ? '&pageToken=' + encodeURIComponent(tok) : ''));
+    items = items.concat(r.items || []);
+    tok = r.nextPageToken || '';
+  } while (tok);
+  return items;
+}
 async function fetchTasks() {
   if (USE_DUMMY_DATA) return dummyTasks();
   const out = [];
-  const tags = Object.keys(L).filter(tag => listIds[tag]);
-  const res = await Promise.all(tags.map(tag => googleRequest('GET', 'https://tasks.googleapis.com/tasks/v1/lists/' + listIds[tag] + '/tasks?showCompleted=true&showHidden=true&maxResults=100')));
-  tags.forEach((tag, i) => (res[i].items || []).forEach(g => out.push(taskFromGoogle(g, tag, listIds[tag]))));
+  const src = Object.keys(L).filter(tag => listIds[tag]).map(tag => [tag, listIds[tag]]);
+  if (inboxId) src.push(['Uncategorized', inboxId]);
+  const res = await Promise.all(src.map(([, lid]) => fetchAllTasks(lid)));
+  src.forEach(([tag, lid], i) => res[i].forEach(g => out.push(taskFromGoogle(g, tag, lid))));
   return out;
 }
 
@@ -848,7 +918,7 @@ async function deleteCalendarEvent(e) {
 }
 async function createTaskList(name) {
   try {
-    const r = await googleRequest('POST', 'https://tasks.googleapis.com/tasks/v1/users/@me/lists', { title: name });
+    const r = await googleRequest('POST', LISTS_URL, { title: name == 'Uncategorized' ? 'Uncategorized Tasks' : name });
     listIds[name] = r.id;
   } catch (x) { syncFail(x); }
 }
@@ -868,7 +938,7 @@ async function updateTask(t) {
       if (t.gl && listIds[t.tag] && t.gl !== listIds[t.tag]) {
         const old = { gid: t.gid, gl: t.gl };
         await createTask(t);
-        await googleRequest('DELETE', 'https://tasks.googleapis.com/tasks/v1/lists/' + old.gl + '/tasks/' + old.gid);
+        if (t.gid && t.gid !== old.gid) await googleRequest('DELETE', 'https://tasks.googleapis.com/tasks/v1/lists/' + old.gl + '/tasks/' + old.gid);
       } else {
         await googleRequest('PATCH', 'https://tasks.googleapis.com/tasks/v1/lists/' + (t.gl || '@default') + '/tasks/' + (t.gid || 'DRY'), taskToGoogle(t));
       }
@@ -923,67 +993,6 @@ async function deleteCalendarSeries(e) {
   try { await googleRequest('DELETE', calUrl(e.cal) + '/' + (master || 'DRY')); } catch (x) { syncFail(x); }
 }
 
-/* ================== DRIVE BACKUP ================== */
-async function findBackupFileId() {
-  const r = await authFetch('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent("name='" + BACKUP_FILE + "' and trashed=false") + '&fields=files(id)&pageSize=1');
-  if (r.status === 403) throw new Error('Drive nægter adgang – log ud og ind igen, så appen får Drive-scope');
-  if (!r.ok) throw new Error('Drive list fejlede (' + r.status + ')');
-  const j = await r.json();
-  return (j.files && j.files[0]) ? j.files[0].id : null;
-}
-async function createBackupFile(md) {
-  const b = 'tempo_boundary_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  const body = '--' + b + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify({ name: BACKUP_FILE, mimeType: 'text/markdown' }) + '\r\n--' + b + '\r\nContent-Type: text/markdown\r\n\r\n' + md + '\r\n--' + b + '--';
-  const r = await authFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
-    method: 'POST',
-    headers: { 'Content-Type': 'multipart/related; boundary=' + b },
-    body
-  });
-  if (!r.ok) throw new Error('Drive create fejlede (' + r.status + ')');
-  return { updated: false, count: notes.length };
-}
-async function backupNotesToDrive() {
-  const md = notesToMarkdown();
-  if (USE_DUMMY_DATA) {
-    let prev = null;
-    try { prev = JSON.parse(localStorage.getItem('tempo.drive') || 'null'); } catch (e) {}
-    localStorage.setItem('tempo.drive', JSON.stringify({ fileId: prev ? prev.fileId : 'drive-file-1', name: BACKUP_FILE, modified: Date.now(), md }));
-    return { updated: !!prev, count: notes.length };
-  }
-  if (DRY_RUN) {
-    console.log('[DRY_RUN] would write ' + BACKUP_FILE + ' to Drive (' + md.length + ' characters)');
-    return { updated: false, count: notes.length };
-  }
-  const fid = await findBackupFileId();
-  if (fid) {
-    const r = await authFetch('https://www.googleapis.com/upload/drive/v3/files/' + fid + '?uploadType=media', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'text/markdown' },
-      body: md
-    });
-    if (r.status === 404) return createBackupFile(md);
-    if (!r.ok) throw new Error('Drive update fejlede (' + r.status + ')');
-    return { updated: true, count: notes.length };
-  }
-  return createBackupFile(md);
-}
-async function restoreNotesFromDrive() {
-  if (USE_DUMMY_DATA) {
-    let d = null;
-    try { d = JSON.parse(localStorage.getItem('tempo.drive') || 'null'); } catch (e) {}
-    if (!d) throw new Error('No backup found on Drive yet');
-    const out = markdownToNotes(d.md);
-    if (!out.length) throw new Error('Backup-filen indeholder ingen noter – gendannelse afbrudt');
-    return out;
-  }
-  const fid = await findBackupFileId();
-  if (!fid) throw new Error('No backup file found on Drive');
-  const r = await authFetch('https://www.googleapis.com/drive/v3/files/' + fid + '?alt=media');
-  if (!r.ok) throw new Error('Drive download fejlede (' + r.status + ')');
-  const out = markdownToNotes(await r.text());
-  if (!out.length) throw new Error('Backup-filen indeholder ingen noter – gendannelse afbrudt');
-  return out;
-}
 
 /* ================== TIME BLOCKING + DUMMY DATA ================== */
 const isRecEv = e => !!(e.rid || (e.rec && e.rec != 'none'));
@@ -1139,11 +1148,12 @@ const TODAY = new Date(); TODAY.setHours(0, 0, 0, 0);
 const dl = s => P(s).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short' });
 
 let cur = new Date(TODAY), id = 100, tt, queued = 0;
-let notes = loadSeedNotes();
+let notes = USE_DUMMY_DATA ? loadSeedNotes() : [];
 let calOff = new Set(), findOff = new Set(), noteMode = false, noteSelIds = new Set();
 let showHold = false, lpT = null, lpFired = false, dragState = null, dragJust = false;
 let lastN = 1, noteDragOn = false, taskMode = false, taskSelIds = new Set();
-let ndState = null, restoreList = [], calHide = new Set();
+let ndState = null, calHide = new Set();
+const TABS = ['today', 'week', 'month', 'tasks'], TH = {};
 let pickMode = false, pickSel = new Set(), pickBack = 'today';
 let wkMode = 'events', view = 'today', filt = 'All', sortBy = 'date', showDone = false;
 let nSel = new Set(), filtQ = '', filtObj = null, F = {}, D = {}, noteTagMenuOpen = false;
@@ -1151,7 +1161,7 @@ let nSel = new Set(), filtQ = '', filtObj = null, F = {}, D = {}, noteTagMenuOpe
 let S = {
   start: 6, end: 24, theme: 'system',
   tagColors: {}, showInfo: true,
-  holidays: false, findDur: [0.5, 1, 2], findParts: findPartsDefault(), placesKey: '', noteTagOrder: [], collapsedSections: {}, taskView: 'full', sortBy: 'date'
+  holidays: false, tasksMigrated: false, notesMigrated: false, noteGids: null, tabHide: null, keepTags: null, findDur: [0.5, 1, 2], findParts: findPartsDefault(), placesKey: '', noteTagOrder: [], collapsedSections: {}, taskView: 'full', sortBy: 'date'
 };
 
 const col = t => (S.tagColors && S.tagColors[t]) || L[t] || '#6B7587';
@@ -1167,7 +1177,9 @@ const ec = e => {
   const c = CAL[mainCal(e)] || '#4285F4';
   return CAL_ADJ[c.toLowerCase()] || c;
 };
-const nTags = () => [...new Set(['General', ...notes.map(n => n.tag)])].sort();
+const nTags = () => [...new Set(['Inbox', ...(S.keepTags || []), ...notes.map(n => n.tag)])].sort();
+const keepTag = t => (S.keepTags || []).includes(t);
+const defNoteTag = () => (nTags().includes('General') ? 'General' : 'Inbox');
 const fmt = h => { const H = Math.floor(h), m = Math.round((h - H) * 60); return H + ':' + String(m).padStart(2, '0'); };
 const t24 = h => fmt(h).padStart(5, '0');
 const hh = x => { const [a, b] = x.split(':'); return +a + b / 60; };
@@ -1246,6 +1258,7 @@ function shift(n) {
   render();
 }
 function render() {
+  useTab(view);
   persist();
   nav();
   updSyn();
@@ -1253,7 +1266,8 @@ function render() {
   const cal = ['today', 'week', 'month'].includes(view);
   let t, s = '';
   if (view == 'today') {
-    t = cur.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(cur.getFullYear() != TODAY.getFullYear() ? { year: 'numeric' } : {}) });
+    t = cur.toLocaleDateString('en-GB', { weekday: 'long' }) + ' ' + cur.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][cur.getMonth()];
+    s = cur.getFullYear() != TODAY.getFullYear() ? String(cur.getFullYear()) : '';
   } else if (view == 'week') {
     const a = wk(cur), b = add(a, 6);
     t = 'Week ' + wn(cur);
@@ -1662,8 +1676,8 @@ const body=(n,a)=>{const q=n=='Completed'?[...a].sort((x,y)=>(y.doneAt||0)-(x.do
 const secHead=(n,cnt)=>{const isCol=!!collapsed[n];return `<div class="sechd" data-sec="${esc(n)}" onclick="toggleSection(this.dataset.sec)" style="cursor:pointer"><span>${isCol?'▸':'▾'} ${n}</span> <span class="sub">${cnt}</span></div>`};
 const list=secs.filter(x=>x[1].length).map(([n,a])=>secHead(n,a.length)+(collapsed[n]?'':body(n,a))).join('');
 const bar=pm?`<div class="pickbar"><span>Select tasks (${pickSel.size})</span><span><button class="chip" onclick="cancelPick()">Cancel</button> <button class="chip" style="font-weight:700" onclick="confirmPick()">Confirm</button></span></div>`
-:taskMode?`<div class="pickbar"><span>${taskSelIds.size} selected</span><span><button class="chip" onclick="taskMode=false;render()">Cancel</button> <button class="chip" onclick="moveSel('${iso(TODAY)}')">Today</button> <button class="chip" onclick="taskDateSheet()">Date…</button></span></div>`:'';
-return {head:bar+`<div class="chips">${odChip()}${['All',...Object.keys(L)].map(k=>`<button class="chip ${filt==k?'on':''}" data-tag="${esc(k)}" onclick="filt=this.dataset.tag;render()">${k!='All'?`<span class="dot" style="background:${col(k)}"></span>`:''}${esc(tl(k))}</button>`).join('')}</div>`, nav:`<select class="sortsel" onchange="S.taskView=this.value;persist();render()">${[['full','Full overview'],['week','One Week'],['month','One Month']].map(([k,l])=>`<option value="${k}" ${tv==k?'selected':''}>${l}</option>`).join('')}</select><span class="spacer"></span>${pm?'':`<button class="chip ${showDone?'on':''}" onclick="showDone=!showDone;render()" title="Show completed">✓</button><button class="chip ${S.showInfo?'on':''}" onclick="S.showInfo=!S.showInfo;persist();render()" title="Compact task list">Info</button>`}`, body:`<div class="pad">${list||'<div class="empty">No tasks here yet. Tap + to add one.</div>'}</div>`}}
+:taskMode?`<div class="pickbar"><span>${taskSelIds.size} selected</span><span><button class="chip" onclick="taskMode=false;render()">Cancel</button> <button class="chip" onclick="moveSel('${iso(TODAY)}')">Today</button> <button class="chip" onclick="taskDateSheet()">Date…</button> <button class="chip" style="color:#E5484D" onclick="delSelSheet()" aria-label="Delete selected"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg></button></span></div>`:'';
+return {head:bar+`<div class="chips">${['All',...Object.keys(L)].map(k=>`<button class="chip ${filt==k?'on':''}" data-tag="${esc(k)}" onclick="filt=this.dataset.tag;render()">${k!='All'?`<span class="dot" style="background:${col(k)}"></span>`:''}${esc(tl(k))}</button>`).join('')}</div>`, nav:`<select class="sortsel" onchange="S.taskView=this.value;persist();render()">${[['full','Full overview'],['week','One Week'],['month','One Month']].map(([k,l])=>`<option value="${k}" ${tv==k?'selected':''}>${l}</option>`).join('')}</select><span class="spacer"></span>${pm?'':`<button class="chip ${showDone?'on':''}" onclick="showDone=!showDone;render()" title="Show completed">✓</button><button class="chip ${S.showInfo?'on':''}" onclick="S.showInfo=!S.showInfo;persist();render()" title="Compact task list">Info</button>`}`, body:`<div class="pad">${list||'<div class="empty">No tasks here yet. Tap + to add one.</div>'}</div>`}}
 function toggleSection(name) {
   S.collapsedSections = S.collapsedSections || {};
   S.collapsedSections[name] = !S.collapsedSections[name];
@@ -1684,7 +1698,8 @@ function selectAllNoteTags() { nSel = new Set(nTags()); render(); }
 function vNotes() {
   const vis = n => showHold || !n.hold;
   const tagList = noteTagOrdered();
-  const tg = tagList.filter(t => (!nSel.size || nSel.has(t)) && notes.some(n => n.tag == t && vis(n)));
+  nSel = new Set([...nSel].filter(t => tagList.includes(t)));
+  const tg = tagList.filter(t => (!nSel.size || nSel.has(t)) && (keepTag(t) || notes.some(n => n.tag == t && vis(n))));
 
   const row = (n, dp, L) =>
     `<div class="note ${n.hold ? 'held' : ''} ${noteSelIds.has(n.id) ? 'sel' : ''} ${noteDragOn ? 'dragmode' : ''}" data-nid="${n.id}" style="margin-left:${Math.min(dp, 4) * 18}px" onpointerdown="npDown(${n.id})" onpointerup="npUp()" onpointerleave="npUp()" onpointercancel="npUp()" oncontextmenu="return false" onclick="noteClick(${n.id})">${noteDragOn ? `<span class="gh2" data-nh="${n.id}" role="button" aria-label="Drag note" title="Drag to move" onclick="event.stopPropagation()">\u283F</span>` : ''}<span class="bl">${noteMode ? (noteSelIds.has(n.id) ? '☑' : '☐') : (dp ? '◦' : '•')}</span><span>${esc(n.t)}</span>${n.hold ? `<span class="hi" title="On hold">${pauseIcon(14)}</span>` : ''}</div>` +
@@ -1704,7 +1719,7 @@ function vNotes() {
 
   return {
     head: bar,
-    nav: `${tagBtn}<span class="spacer"></span><button class="chip ${showHold ? 'on' : ''}" onclick="showHold=!showHold;render()">On hold</button><button class="chip ${noteDragOn ? 'on' : ''}" onclick="noteDragOn=!noteDragOn;noteMode=false;render()" aria-label="Drag mode" title="Drag notes">⋮⋮</button>`,
+    nav: `${tagBtn}<span class="spacer"></span><button class="chip" onclick="refreshNotes(true)" aria-label="Refresh notes"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v5h-5"/></svg></button><button class="chip ${showHold ? 'on' : ''}" onclick="showHold=!showHold;render()">On hold</button><button class="chip ${noteDragOn ? 'on' : ''}" onclick="noteDragOn=!noteDragOn;noteMode=false;render()" aria-label="Drag mode" title="Drag notes">⋮⋮</button>`,
     body: `<div class="pad">${sec || '<div class="empty">No notes to show. Tap + to add one.</div>'}${noteDragOn ? '<div class="sd" style="text-align:center">Drag mode is on: press and hold the \u283F handle, then drag a note onto a tag to move it, or onto the middle of another note to indent it. A red border means "top level". Swipe anywhere else to scroll.</div>' : ''}</div>`
   };
 }
@@ -1713,7 +1728,7 @@ function noteMenu(i) {
   const n = notes.find(x => x.id == i);
   if (!n) return;
   D = { kind: 'note', id: i };
-  sheet(`<div class="sub">${esc(n.tag)}${n.hold ? ' · on hold' : ''}</div><textarea id="nedit" style="min-height:90px;margin-top:6px">${esc(n.t)}</textarea><div class="sub" style="margin:-4px 0 10px">Edit directly. Changes are saved when you tap outside.</div><div class="opts"><button class="opt" onclick="close_();openForm('task',null,notes.find(x=>x.id==${i}).t,null,${i})">✓<span>Task</span></button><button class="opt" onclick="close_();openForm('event',null,notes.find(x=>x.id==${i}).t,null,${i})">▦<span>Event</span></button><button class="opt" onclick="holdNote(${i})">${n.hold ? playIcon(26) : pauseIcon(26)}<span>${n.hold ? 'Resume' : 'On hold'}</span></button><button class="opt" style="color:#E5484D" onclick="discard(${i})">✕<span>Discard</span></button></div><div class="row" style="margin-top:8px"><button class="chip" onclick="indentNote(${i})">↳ Indent under…</button><button class="chip" onclick="outdentNote(${i})">↰ Outdent</button><button class="chip" onclick="moveNoteTag(${i})">→ Move to tag…</button></div>`);
+  sheet(`<div class="sub">${esc(n.tag)}${n.hold ? ' · on hold' : ''}</div><textarea id="nedit" maxlength="1000" oninput="$('#ncnt').textContent=this.value.length+'/1000'" style="min-height:90px;margin-top:6px">${esc(n.t)}</textarea><div class="sub" id="ncnt" style="text-align:right">${n.t.length}/1000</div><div class="sub" style="margin:-4px 0 10px">Edit directly. Changes are saved when you tap outside.</div><div class="opts"><button class="opt" onclick="close_();openForm('task',null,notes.find(x=>x.id==${i}).t,null,${i})">✓<span>Task</span></button><button class="opt" onclick="close_();openForm('event',null,notes.find(x=>x.id==${i}).t,null,${i})">▦<span>Event</span></button><button class="opt" onclick="holdNote(${i})">${n.hold ? playIcon(26) : pauseIcon(26)}<span>${n.hold ? 'Resume' : 'On hold'}</span></button><button class="opt" style="color:#E5484D" onclick="discard(${i})">✕<span>Discard</span></button></div><div class="row" style="margin-top:8px"><button class="chip" onclick="indentNote(${i})">↳ Indent under…</button><button class="chip" onclick="outdentNote(${i})">↰ Outdent</button><button class="chip" onclick="moveNoteTag(${i})">→ Move to tag…</button></div>`);
 }
 function indentNote(i) {
   const n = notes.find(x => x.id == i);
@@ -1852,7 +1867,7 @@ function applyTagRename(a, b) {
   if (S.tagColors && S.tagColors[a]) { S.tagColors[b] = S.tagColors[a]; delete S.tagColors[a]; }
   tasks.forEach(t => { if (t.tag == a) t.tag = b; });
   if (filt == a) filt = b;
-  if (tkHide.has(a)) { tkHide.delete(a); tkHide.add(b); }
+  TABS.forEach(k => { const th = TH[k], arr = S.tabHide[k].t, i = arr.indexOf(a); if (th.t.has(a)) { th.t.delete(a); th.t.add(b); } if (i >= 0) arr[i] = b; });
 }
 async function renameTag(old, nw) {
   nw = (nw || '').trim();
@@ -1882,11 +1897,13 @@ function setTagColor(k, v) { S.tagColors = S.tagColors || {}; S.tagColors[k] = v
 function resetTagColor(k) { if (S.tagColors) delete S.tagColors[k]; render(); settingsSheet(); }
 function renameNoteTag(old, nw) {
   nw = (nw || '').trim();
+  if (old == 'Inbox') { toast('Inbox cannot be renamed'); return settingsSheet(); }
   if (!nw || nw == old) return settingsSheet();
   if (nTags().includes(nw)) return toast('A note tag called "' + nw + '" already exists');
   const sn = snapState();
   notes.forEach(n => { if (n.tag == old) n.tag = nw; });
   if (nSel.has(old)) { nSel.delete(old); nSel.add(nw); }
+  if (S.keepTags) { const k = S.keepTags.indexOf(old); if (k >= 0) S.keepTags[k] = nw; }
   if (S.noteTagOrder) {
     const i = S.noteTagOrder.indexOf(old);
     if (i >= 0) S.noteTagOrder[i] = nw;
@@ -1895,6 +1912,13 @@ function renameNoteTag(old, nw) {
   render();
   settingsSheet();
   toast('Note tag renamed', undoTo(sn));
+}
+function setKeepTag(t, on) {
+  const a = S.keepTags = S.keepTags || [], i = a.indexOf(t);
+  if (on && i < 0) a.push(t);
+  else if (!on && i >= 0) a.splice(i, 1);
+  persist();
+  render();
 }
 function moveNoteTagOrder(tag, dir) {
   const all = noteTagOrdered(), i = all.indexOf(tag);
@@ -1915,15 +1939,15 @@ function settingsSheet() {
 <div class="sec"><div class="sh">Calendar view</div><div class="sd">Time range shown on the Day tab</div>
 <div class="row"><select style="flex:1;margin:0" onchange="setS('start',+this.value)">${hrOpts(S.start, 0, 22)}</select><span>to</span><select style="flex:1;margin:0" onchange="setS('end',+this.value)">${hrOpts(S.end, 1, 24)}</select></div>
 <div class="sd">Calendars to display (unchecked calendars are hidden everywhere)</div><div class="calset">${ck(Object.keys(CAL), c => !calOff.has(c), 'toggleUse')}</div></div>
+<div class="sec"><div class="sh">Default view per tab</div><div class="sd">Which calendars and task lists each tab shows when Tempo opens. The dots in the header still switch them on and off temporarily.</div>${tabMatrix()}</div>
 <div class="sec"><div class="sh">Task tag colors</div><div class="sd">Colors for task tags only (calendars keep their Google colors)</div>${Object.keys(L).map(k => `<div class="tcrow"><span class="dot" style="background:${col(k)}"></span>${k == 'Uncategorized' ? `<span class="tcn">${esc(tl(k))}</span>` : `<input class="tcn" type="text" maxlength="60" data-k="${esc(k)}" value="${esc(k)}" onchange="renameTag(this.dataset.k,this.value)" aria-label="Tag name" style="min-width:0;flex:1">`}<input type="color" data-k="${esc(k)}" value="${/^#[0-9a-f]{6}$/i.test(col(k)) ? col(k) : '#6B7587'}" onchange="setTagColor(this.dataset.k,this.value)"><button class="chip" data-k="${esc(k)}" onclick="resetTagColor(this.dataset.k)">Reset</button></div>`).join('')}</div>
 <div class="sec"><div class="sh">Find time</div><div class="sd">Calendars checked by Find time</div><div class="calset">${ck(calActive(), c => !findOff.has(c), 'toggleFind')}</div><div class="sd" style="margin-top:12px">Duration buttons (hours)</div><div class="row">${S.findDur.map((h, i) => `<input type="number" min="0.25" max="8" step="0.25" value="${h}" style="flex:1;margin:0" onchange="setFindDur(${i},this.value)" aria-label="Duration ${i + 1} in hours">`).join('')}</div><div class="sd" style="margin-top:12px">Time of day</div>${Object.keys(FPLAB).map(k => `<div class="row"><span style="flex:1">${FPLAB[k]}${k == 'work' ? ' (Mon–Fri)' : ''}</span><select style="width:84px;margin:0" onchange="setFindPart('${k}',0,+this.value)">${hrOpts(S.findParts[k][0], 0, 23)}</select><span>to</span><select style="width:84px;margin:0" onchange="setFindPart('${k}',1,+this.value)">${hrOpts(S.findParts[k][1], 1, 24)}</select></div>`).join('')}</div>
 <div class="sec"><div class="sh">Appearance</div><div class="row">${['system', 'light', 'dark'].map(m => `<button class="chip ${S.theme == m ? 'on' : ''}" onclick="setTheme('${m}')">${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</div></div>
 <div class="sec"><div class="sh">Reminders</div><div class="sd">Event reminders are saved in Google Calendar, which shows and sends them. Tempo sends no notifications of its own.</div></div>
 <div class="sec"><div class="sh">Location search</div><div class="sd">Optional Google Places API key (enable Places API (New) and billing, restrict the key to this site). Without it you can still type locations by hand.</div><input placeholder="API key" value="${esc(S.placesKey || '')}" onchange="S.placesKey=this.value.trim();persist()"></div>
 <div class="sec"><div class="sh">Google account</div><div class="sd">${_token ? 'Signed in. The login is remembered on this device until the token expires (about 1 hour).' : 'Not signed in.'}</div><div class="row"><button class="chip" onclick="signOut()">Sign out</button></div></div>
-<div class="sec"><div class="sh">Note tags</div><div class="sd">Rename tags (updates all notes, filters and backup) and set the display order on the Notes tab.</div>${noteTagOrdered().map((t, i, arr) => `<div class="tcrow"><span class="dot" style="background:#6B7587"></span><input class="tcn" type="text" data-old="${esc(t)}" value="${esc(t)}" onchange="renameNoteTag(this.dataset.old,this.value)" aria-label="Note tag name" style="min-width:0;flex:1"><button class="chip" data-mv="${esc(t)}" data-dir="-1" onclick="moveNoteTagOrder(this.dataset.mv,-1)" ${i == 0 ? 'disabled' : ''}>↑</button><button class="chip" data-mv="${esc(t)}" data-dir="1" onclick="moveNoteTagOrder(this.dataset.mv,1)" ${i == arr.length - 1 ? 'disabled' : ''}>↓</button></div>`).join('')}</div>
-<div class="sec"><div class="sh">Notes backup</div><div class="sd">Saved as a readable Markdown file. Backup overwrites the same file on Google Drive.</div>
-<div class="row"><button class="chip" onclick="backupNow()">Backup Now</button><button class="chip" onclick="restoreFromDrive()">Restore from Drive</button><button class="chip" onclick="downloadMd()">Download .md file</button></div></div>
+<div class="sec"><div class="sh">Note tags</div><div class="sd">Rename tags (updates all notes and filters) and set the display order on the Notes tab. A tag disappears when its last note is removed, unless Keep is ticked. Inbox is permanent.</div>${noteTagOrdered().map((t, i, arr) => `<div class="tcrow"><span class="dot" style="background:#6B7587"></span><input class="tcn" type="text" data-old="${esc(t)}" value="${esc(t)}" ${t == 'Inbox' ? 'readonly' : ''} onchange="renameNoteTag(this.dataset.old,this.value)" aria-label="Note tag name" style="min-width:0;flex:1"><button class="chip" data-mv="${esc(t)}" data-dir="-1" onclick="moveNoteTagOrder(this.dataset.mv,-1)" ${i == 0 ? 'disabled' : ''}>↑</button><button class="chip" data-mv="${esc(t)}" data-dir="1" onclick="moveNoteTagOrder(this.dataset.mv,1)" ${i == arr.length - 1 ? 'disabled' : ''}>↓</button><label class="crow" style="flex:none;padding:0 0 0 6px"><input type="checkbox" ${keepTag(t) ? 'checked' : ''} data-t="${esc(t)}" onchange="setKeepTag(this.dataset.t,this.checked)" aria-label="Keep tag when empty"><span style="font-size:12px">Keep</span></label></div>`).join('')}</div>
+<div class="sec"><div class="sh">Notes</div><div class="sd">Notes are stored in the "Tempo Notes" list in Google Tasks (max 1000 characters each). Anything you add to your default Google Tasks list that starts with "note" is moved there with the tag Inbox.</div><div class="row"><button class="chip" onclick="refreshNotes(true)">Refresh notes</button><button class="chip" onclick="downloadMd()">Download .md file</button></div></div>
 <button class="btn" onclick="close_()">Done</button>`);
   $('#panel').scrollTop = old;
 }
@@ -1947,6 +1971,28 @@ function places() {
 }
 function ic(s) { return s == '⚠️' ? '<span class="ex">⚠️</span>' : s; }
 function evVis(d) { return evOn(d).filter(e => !evHid(e)); }
+/* Default visibility of calendars / task lists per tab (hidden names are stored); the header dots change the live copy. */
+function normTabHide(o) {
+  const r = {};
+  TABS.forEach(k => { const x = (o && o[k]) || {}; r[k] = { c: Array.isArray(x.c) ? x.c : [], t: Array.isArray(x.t) ? x.t : [] }; });
+  return r;
+}
+function buildTH() { TABS.forEach(k => { TH[k] = { c: new Set(S.tabHide[k].c), t: new Set(S.tabHide[k].t) }; }); }
+function useTab(v) { const k = TABS.includes(v) ? v : 'tasks'; calHide = TH[k].c; tkHide = TH[k].t; }
+function setTabDef(tab, kind, name, on) {
+  const a = S.tabHide[tab][kind], i = a.indexOf(name);
+  if (on && i >= 0) a.splice(i, 1);
+  else if (!on && i < 0) a.push(name);
+  TH[tab][kind] = new Set(a);
+  persist();
+  render();
+}
+function tabMatrix() {
+  const cell = (tab, kind, name) => `<input type="checkbox" ${S.tabHide[tab][kind].includes(name) ? '' : 'checked'} data-tab="${tab}" data-kind="${kind}" data-name="${esc(name)}" onchange="setTabDef(this.dataset.tab,this.dataset.kind,this.dataset.name,this.checked)" aria-label="${esc(name)} on ${tab}">`;
+  const cals = calActive().map(c => `<span class="nm"><span class="dot" style="background:${CAL[c]}"></span>${esc(c)}</span>${['today', 'week', 'month'].map(k => cell(k, 'c', c)).join('')}<span></span>`).join('');
+  const tks = Object.keys(L).map(t => `<span class="nm"><span class="dot" style="background:${col(t)}"></span>${esc(tl(t))}</span>${TABS.map(k => cell(k, 't', t)).join('')}`).join('');
+  return `<div class="tmx"><b class="mh">Calendars</b><b>Day</b><b>Week</b><b>Month</b><b></b>${cals}<b class="mh">Task lists</b><b>Day</b><b>Week</b><b>Month</b><b>Tasks</b>${tks}</div>`;
+}
 function toggleCal(c) { calHide.has(c) ? calHide.delete(c) : calHide.add(c); render(); }
 function startChg() {
   const ns = $('#fs').value, fe = $('#fe');
@@ -2028,9 +2074,9 @@ function addNotes(t, tag) {
   lastN = 1;
   if (bl.length >= 2) {
     lastN = bl.length;
-    bl.forEach((x, i) => notes.unshift({ id: id++, t: x.replace(re, ''), tag, ts: Date.now() - i }));
+    bl.forEach((x, i) => notes.unshift({ id: id++, t: x.replace(re, '').slice(0, NOTE_MAX), tag, ts: Date.now() - i }));
   } else {
-    notes.unshift({ id: id++, t, tag, ts: Date.now() });
+    notes.unshift({ id: id++, t: t.slice(0, NOTE_MAX), tag, ts: Date.now() });
   }
 }
 
@@ -2191,7 +2237,7 @@ function applyParsed(r) {
   toast('Filled in from your voice input. Check and save.');
 }
 
-/* ================== ICONS, PERSISTENCE & NOTES BACKUP ================== */
+/* ================== ICONS & PERSISTENCE ================== */
 function pauseIcon(z) {
   return `<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="currentColor" style="color:var(--ink)" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>`;
 }
@@ -2200,10 +2246,15 @@ function playIcon(z) {
 }
 function tl(x) { return x == 'Uncategorized' ? 'N/C' : x; }
 
+let lastSaved = '', lastCache = '', lastNotesSig = null, noteT = null, notesBusy = false, notesAgain = false, lastNotesRefresh = 0;
 function persist() {
   try {
     S.sortBy = sortBy;
-    localStorage.setItem('tempo.v1', JSON.stringify({ S, calOff: [...calOff], findOff: [...findOff], notes, nSel: [...nSel], sortBy }));
+    const js = JSON.stringify({ S, calOff: [...calOff], findOff: [...findOff], notes, nSel: [...nSel], sortBy });
+    if (js !== lastSaved) { localStorage.setItem('tempo.v1', js); lastSaved = js; }
+    const ns = JSON.stringify(notes.map(n => [n.id, n.t, n.tag, n.ts, n.hold, n.parent]));
+    if (lastNotesSig === null) lastNotesSig = ns;
+    else if (ns !== lastNotesSig) { lastNotesSig = ns; clearTimeout(noteT); noteT = setTimeout(syncNotes, 4000); }   /* render() calls persist() very often: only write real changes */
     if (dataLoaded) { clearTimeout(cacheT); cacheT = setTimeout(saveCache, 1500); }
   } catch (e) {}
 }
@@ -2222,6 +2273,10 @@ function loadState() {
   S.collapsedSections = S.collapsedSections || {};
   S.noteTagOrder = S.noteTagOrder || [];
   S.tagColors = S.tagColors || {};
+  S.tabHide = normTabHide(S.tabHide);
+  S.keepTags = Array.isArray(S.keepTags) ? S.keepTags : ['Inbox'];
+  S.noteGids = Array.isArray(S.noteGids) ? S.noteGids : [];
+  buildTH();
   S.holidays = !!S.holidays;
   S.findParts = normFindParts(S.findParts);
   S.findDur = Array.isArray(S.findDur) && S.findDur.length == 3 ? S.findDur.map(h => Math.min(8, Math.max(0.25, +h || 1))) : [0.5, 1, 2];
@@ -2282,6 +2337,42 @@ function moveSel(d) {
   synced('Moved ' + sel.length + ' task' + (sel.length == 1 ? '' : 's') + ' to ' + dl(d), undoTo(sn));
   render();
 }
+function delSelSheet() {
+  const sel = tasks.filter(t => taskSelIds.has(t.id)), n = sel.length;
+  if (!n) return toast('Nothing selected');
+  const rep = sel.filter(t => t.rec && t.rec != 'none' && t.date).length;
+  sheet(`<h2>Delete ${n} task${n == 1 ? '' : 's'}?</h2>${rep ? `<div class="sd">${rep} repeating task${rep == 1 ? '' : 's'} will move to the next occurrence instead.</div>` : ''}<button class="btn" style="background:#E5484D;color:#fff" onclick="doDelSel()">Delete</button><button class="btn alt" onclick="close_()">Cancel</button>`);
+}
+function taskToNote(i) {
+  const t = tasks.find(x => x.id == i);
+  if (!t) return;
+  const sn = snapState(), fns = [() => deleteTask(t)];
+  notes.unshift({ id: id++, t: (t.t + (t.desc ? '\n' + t.desc : '')).slice(0, NOTE_MAX), tag: defNoteTag(), ts: Date.now() });
+  tasks = tasks.filter(x => x !== t);
+  persist();
+  close_();
+  render();
+  queueDelete(fns);
+  toast('Task converted to note', () => { pendingDel = pendingDel.filter(f => !fns.includes(f)); undoTo(sn)(); });
+}
+function doDelSel() {
+  const sn = snapState(), fns = [], upd = [], sel = tasks.filter(t => taskSelIds.has(t.id));
+  sel.forEach(t => {
+    if (t.rec && t.rec != 'none' && t.date) { skipTo(t); upd.push(t); }
+    else { tasks = tasks.filter(x => x !== t); fns.push(() => deleteTask(t)); }
+  });
+  upd.forEach(t => updateTask(t));
+  taskMode = false;
+  taskSelIds = new Set();
+  close_();
+  render();
+  queueDelete(fns);
+  toast(DRY_RUN ? 'Deleted (dry run)' : 'Deleted ' + sel.length + ' task' + (sel.length == 1 ? '' : 's'), () => {
+    pendingDel = pendingDel.filter(f => !fns.includes(f));
+    undoTo(sn)();
+    upd.forEach(t => { const t0 = tasks.find(x => x.id == t.id); if (t0) updateTask(t0); });
+  });
+}
 function setS(k, v) {
   S[k] = v;
   if (k == 'start' && S.end <= S.start) S.end = S.start + 1;
@@ -2302,56 +2393,6 @@ function notesToMarkdown() {
       (n.parent ? '\nUnder note: ' + n.parent : '') +
       (n.hold ? '\nStatus: on hold' : '') + '\n\n' + n.t.replace(/^---/gm, '\\---') + '\n'
     ).join('\n---\n\n');
-}
-function markdownToNotes(md) {
-  const out = [];
-  md.split(/\n---\n/).slice(1).forEach(b => {
-    const m = b.match(/^\s*## (\d{4}-\d{2}-\d{2} \d{2}:\d{2})\s*\n([\s\S]*)$/);
-    if (!m) return;
-    const ln = m[2].split('\n'), meta = {};
-    let i = 0;
-    for (; i < ln.length && ln[i].trim() !== ''; i++) {
-      const k = ln[i].match(/^(Note|Tag|Under note|Status):\s*(.*)$/);
-      if (k) meta[k[1]] = k[2].trim();
-    }
-    const text = ln.slice(i + 1).join('\n').trim().replace(/^\\---/gm, '---');
-    if (!text) return;
-    out.push({
-      id: +meta.Note || 0, t: text, tag: meta.Tag || 'General',
-      ts: new Date(m[1].replace(' ', 'T')).getTime(),
-      hold: meta.Status == 'on hold', parent: meta['Under note'] ? +meta['Under note'] : null
-    });
-  });
-  return out;
-}
-function backupNow() {
-  backupNotesToDrive()
-    .then(r => toast(r.updated ? 'Backup updated on Drive (same file)' : 'Backup created on Drive'))
-    .catch(e => toast('Backup failed: ' + e.message));
-}
-function restoreFromDrive() {
-  restoreNotesFromDrive()
-    .then(l => {
-      restoreList = l;
-      sheet(`<h2>Restore notes?</h2><div class="sd" style="margin-bottom:14px">The backup has ${l.length} notes. Your current ${notes.length} notes will be replaced.</div><div class="row"><button class="btn alt" onclick="settingsSheet()">Cancel</button><button class="btn" style="flex:1;width:auto" onclick="doRestore()">Replace notes</button></div>`);
-    })
-    .catch(e => toast('Restore failed: ' + e.message));
-}
-function doRestore() {
-  const sn = snapState();
-  let mx = 0;
-  const seen = new Set();
-  restoreList.forEach(n => {
-    if (!n.id || seen.has(n.id)) n.id = 0;
-    else seen.add(n.id);
-    mx = Math.max(mx, n.id);
-  });
-  restoreList.forEach(n => { if (!n.id) n.id = ++mx; });
-  id = Math.max(id, mx + 1);
-  notes = restoreList;
-  close_();
-  render();
-  toast('Restored ' + notes.length + ' notes', undoTo(sn));
 }
 function downloadMd() {
   const a = document.createElement('a');
@@ -2891,7 +2932,7 @@ function detHtml() {
 <div class="row">${[0, 1, 2].map(i => `<button class="chip ${t.p == i ? 'on' : ''}" onclick="setP(${t.id},${i})">${SY[i]} ${PN[i]}</button>`).join('')}</div>
 <div class="row">${[['now', 'Now'], ['today', 'Today'], ['tmrw', 'Tomorrow']].map(([m, l]) => `<button class="chip" onclick="reschedule(${t.id},'${m}')">${l}</button>`).join('')}</div>
 <div style="margin-bottom:12px">${t.date ? 'Planned ' + dl(t.date) + (t.time != null ? ' at ' + fmt(t.time) : b ? '' : ' (no set time)') : 'Not planned yet'}${t.due ? '<br>Deadline ' + dl(t.due) : ''}${t.hist && t.hist.length ? '<div class="sd" style="margin-top:6px">' + t.hist.map(esc).join('<br>') + '</div>' : ''}${b ? '<br>In event: ' + esc(b.t) + ' ' + fmt(b.s) + '–' + fmt(b.e) : ''}${t.rec && t.rec != 'none' ? '<br>Repeats ' + t.rec : ''}</div>
-${t.rec && t.rec != 'none' && t.p < 2 ? `<button class="btn alt" style="margin-bottom:8px" onclick="skipOccBtn(${t.id})">Skip this occurrence</button>` : ''}<button class="btn" onclick="openForm('task',${t.id})">Edit task</button>`;
+${t.rec && t.rec != 'none' && t.p < 2 ? `<button class="btn alt" style="margin-bottom:8px" onclick="skipOccBtn(${t.id})">Skip this occurrence</button>` : ''}${!(t.rec && t.rec != 'none') ? `<button class="btn alt" style="margin-bottom:8px" onclick="taskToNote(${t.id})">Make note</button>` : ''}<button class="btn" onclick="openForm('task',${t.id})">Edit task</button>`;
 }
 
 /* ================== FORM + SAVE ================== */
@@ -2925,7 +2966,7 @@ function openForm(kind, fid, pre, at, fromNote) {
   const it = fid ? arr.find(x => x.id == fid) : null;
   const ev = kind == 'event';
   let t = it ? it.t : pre || '';
-  let tag = it?.tag || (kind == 'note' ? 'General' : 'Uncategorized');
+  let tag = it?.tag || (kind == 'note' ? defNoteTag() : 'Uncategorized');
   let nt = '';
   const m = !it && t.match(/#(\w+)/);
   if (m) {
@@ -2934,7 +2975,7 @@ function openForm(kind, fid, pre, at, fromNote) {
   }
   if ((kind == 'task' && !L[tag]) || (kind == 'note' && !nTags().includes(tag))) {
     nt = tag;
-    tag = kind == 'note' ? 'General' : 'Uncategorized';
+    tag = kind == 'note' ? defNoteTag() : 'Uncategorized';
   }
   const baseDay = view == 'today' ? iso(cur) : iso(TODAY);
   F = {
@@ -2982,7 +3023,7 @@ ${F.allDay ? '' : `<div class="sub">Tasks in this event</div><div class="tray" s
   } else {
     body = `<div class="sub">Tag</div><div class="row">${chips(nTags(), F.tag, 'F.tag', () => '#6B7587')}</div><input id="fnt" placeholder="…or a new tag" value="${esc(F.nt)}">`;
   }
-  return `<h2>${ed ? 'Edit' : 'New'} ${k}</h2>${k == 'note' ? `<textarea id="ft" placeholder="${ttl}">${esc(F.t)}</textarea>` : `<input id="ft" placeholder="${ttl}" value="${esc(F.t)}">`}${body}<button class="btn" onclick="save()">${ed ? 'Save changes' : 'Add ' + k}</button>${ed ? '<button class="btn alt" style="margin-top:8px;width:100%;color:#E5484D" onclick="del()">Delete</button>' : ''}`;
+  return `<h2>${ed ? 'Edit' : 'New'} ${k}</h2>${k == 'note' ? `<textarea id="ft" maxlength="1000" placeholder="${ttl}" oninput="$('#ncnt2').textContent=this.value.length+'/1000'">${esc(F.t)}</textarea><div class="sub" id="ncnt2" style="text-align:right">${F.t.length}/1000</div>` : `<input id="ft" placeholder="${ttl}" value="${esc(F.t)}">`}${body}<button class="btn" onclick="save()">${ed ? 'Save changes' : 'Add ' + k}</button>${ed ? '<button class="btn alt" style="margin-top:8px;width:100%;color:#E5484D" onclick="del()">Delete</button>' : ''}`;
 }
 
 let pendEvEdit = null;
@@ -3456,16 +3497,18 @@ function nextLine() {
   }
   return `<div class="r3">${h}</div>`;
 }
-function odChip() {
-  const n = tasks.filter(t => tagVis(t) && t.due && t.due < iso(TODAY) && t.p < 2).length;
-  return n ? `<span class="chip od">${n} overdue</span>` : '';
-}
 function moreMenu() {
   sheet(`<h2>Menu</h2><div class="sync" style="margin:4px 0 14px">${$('#syn').innerHTML}</div><div class="opts"><button class="opt" onclick="settingsSheet()"><i class="oi" style="font-size:26px">⚙︎</i><span>Settings</span></button></div>`);
 }
+let SQ = 'all';
 function searchSheet() {
-  sheet(`<h2>Search</h2><input id="sq" type="search" placeholder="Events, tasks and notes" oninput="searchRun(this.value)" autocomplete="off"><div id="sres"></div>`);
+  sheet(`<h2>Search</h2><input id="sq" type="search" placeholder="Events, tasks and notes" oninput="searchRun(this.value)" autocomplete="off"><div class="row" id="sscope">${[['all', 'All'], ['up', 'Upcoming'], ['past', 'Past']].map(([k, l]) => `<button class="chip ${SQ == k ? 'on' : ''}" data-k="${k}" onclick="setScope('${k}')">${l}</button>`).join('')}</div><div id="sres"></div>`);
   setTimeout(() => { const q = $('#sq'); if (q) q.focus(); }, 80);
+}
+function setScope(k) {
+  SQ = k;
+  document.querySelectorAll('#sscope .chip').forEach(c => c.classList.toggle('on', c.dataset.k == k));
+  searchRun($('#sq').value);
 }
 function searchRun(q) {
   q = q.trim().toLowerCase();
@@ -3474,10 +3517,14 @@ function searchRun(q) {
   const hit = x => (x || '').toLowerCase().includes(q);
   const row = (k, id, ttl, meta, c) => `<button class="srow" onclick="detail('${k}',${id})"><span class="dot" style="background:${c}"></span><span class="sx">${esc(ttl)}</span><span class="mu">${esc(meta)}</span></button>`;
   const sec = (h, a) => a.length ? `<div class="sh" style="margin-top:12px">${h}</div>${a.join('')}` : '';
-  const ev = events.filter(e => !e.hol && (hit(e.t) || hit(e.loc) || hit(e.desc))).sort((a, b) => a.day.localeCompare(b.day)).slice(0, 15)
+  const td = iso(TODAY), past = SQ == 'past', dir = past ? -1 : 1;
+  const evOk = e => SQ == 'all' || (past ? (e.endDay || e.day) < td : (e.endDay || e.day) >= td);
+  const tkDay = t => t.date || t.due || '';
+  const tkOk = t => SQ == 'all' || (past ? (t.p == 2 || (tkDay(t) && tkDay(t) < td)) : (t.p != 2 && (!tkDay(t) || tkDay(t) >= td)));
+  const ev = events.filter(e => !e.hol && evOk(e) && (hit(e.t) || hit(e.loc) || hit(e.desc))).sort((a, b) => dir * (a.day.localeCompare(b.day) || a.s - b.s)).slice(0, 15)
     .map(e => row('event', e.id, e.t, e.day + (e.allDay ? '' : ' ' + fmt(e.s)), CAL[e.cal] || '#4285F4'));
-  const tk = tasks.filter(t => hit(t.t)).slice(0, 15).map(t => row('task', t.id, t.t, t.due || t.tag || '', col(t.tag)));
-  const nt = notes.filter(n => hit(n.t)).slice(0, 15).map(n => row('note', n.id, n.t.split('\n')[0], n.tag || '', col(n.tag)));
+  const tk = tasks.filter(t => tkOk(t) && hit(t.t)).sort((a, b) => dir * (tkDay(a) || '9999').localeCompare(tkDay(b) || '9999')).slice(0, 15).map(t => row('task', t.id, t.t, t.due || t.tag || '', col(t.tag)));
+  const nt = SQ == 'all' ? notes.filter(n => hit(n.t)).slice(0, 15).map(n => row('note', n.id, n.t.split('\n')[0], n.tag || '', col(n.tag))) : [];
   box.innerHTML = sec('Events', ev) + sec('Tasks', tk) + sec('Notes', nt) || '<div class="sub" style="padding:12px 0">No matches</div>';
 }
 (function () {
@@ -3550,6 +3597,153 @@ function findCopy() {
   const txt = "I'm free (" + durTxt(S.findDur[FNDS.i]) + '):\n' + FP.map(x => dl(x.k) + ' ' + fmt(x.s) + '–' + fmt(x.e)).join('\n');
   try { navigator.clipboard.writeText(txt).then(() => toast('Suggestions copied'), () => toast('Could not copy')); } catch (e) { toast('Could not copy'); }
 }
+
+/* ================== NOTES IN GOOGLE TASKS ('Tempo Notes' list) ==================
+   Title = the note (max 1000 chars). Description holds: Tag, Created, Hold, Under (parent note id).
+   Items without a description (e.g. dictated through Gemini) become notes with tag Inbox. */
+const NOTE_MAX = 1000;
+const p2 = n => String(n).padStart(2, '0');
+const fmtTs = ts => { const d = new Date(ts); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()); };
+const tasksUrl = lid => 'https://tasks.googleapis.com/tasks/v1/lists/' + lid + '/tasks';
+function noteToGoogle(n, list = notes) {
+  const par = n.parent ? list.find(x => x.id == n.parent) : null;
+  const l = ['Tag: ' + n.tag, 'Created: ' + fmtTs(n.ts)];
+  if (n.hold) l.push('Hold: yes');
+  if (par && par.gid) l.push('Under: ' + par.gid);
+  return { title: (n.t || '').slice(0, NOTE_MAX), notes: l.join('\n') };
+}
+const noteSig = n => JSON.stringify(noteToGoogle(n));
+function parseNoteMeta(txt) {
+  const m = {};
+  (txt || '').split(/\r?\n/).forEach(x => { const k = x.match(/^(Tag|Created|Hold|Under):\s*(.*)$/); if (k) m[k[1]] = k[2].trim(); });
+  return m;
+}
+async function fetchNotes() {
+  if (!notesListId) return null;
+  const items = await fetchAllTasks(notesListId);
+  const keep = new Map(notes.filter(n => n.gid).map(n => [n.gid, n.id]));
+  const out = [], by = {}, gm = {};
+  items.forEach(g => {
+    if (!(g.title || '').trim()) return;
+    const m = parseNoteMeta(g.notes), cr = m.Created ? new Date(m.Created.replace(' ', 'T')).getTime() : NaN;
+    const n = { id: keep.has(g.id) ? keep.get(g.id) : id++, gid: g.id, t: g.title, tag: m.Tag || 'Inbox', ts: isNaN(cr) ? (Date.parse(g.updated) || Date.now()) : cr, hold: /^(yes|true)$/i.test(m.Hold || ''), parent: null, _p: m.Under || null };
+    by[g.id] = n; gm[g.id] = g; out.push(n);
+  });
+  out.forEach(n => {
+    n.parent = n._p && by[n._p] ? by[n._p].id : null;
+    delete n._p;
+  });
+  out.forEach(n => {
+    const b = noteToGoogle(n, out), g = gm[n.gid];
+    n.sig = (g.title || '') === b.title && (g.notes || '') === b.notes ? JSON.stringify(b) : '';   /* empty sig = description still to be written */
+  });
+  return out;
+}
+const notesPending = () => (S.noteGids || []).some(g => !notes.some(n => n.gid == g)) || notes.some(n => !n.gid || n.sig !== noteSig(n));
+function mergeNotes(rn) {
+  const loc = new Map(notes.filter(n => n.gid).map(n => [n.gid, n]));
+  const del = new Set((S.noteGids || []).filter(g => !loc.has(g)));
+  const out = [];
+  rn.forEach(r => {
+    if (del.has(r.gid)) return;
+    const l = loc.get(r.gid);
+    out.push(l && l.sig !== noteSig(l) ? l : r);      /* keep a local change that is not saved yet */
+  });
+  notes.filter(n => !n.gid).forEach(n => out.push(n));
+  S.noteGids = [...new Set([...(S.noteGids || []), ...rn.map(r => r.gid)])];
+  return out;
+}
+async function syncNotes() {
+  if (USE_DUMMY_DATA || !S.notesMigrated || !notesListId || !_token) return;
+  if (notesBusy) { notesAgain = true; return; }
+  notesBusy = true;
+  try {
+    for (const g of [...(S.noteGids || [])]) {
+      if (notes.some(n => n.gid == g)) continue;
+      try { await googleRequest('DELETE', tasksUrl(notesListId) + '/' + g); }
+      catch (e) { if (!/ 404 | 410 /.test(String(e && e.message))) { syncFail(e); continue; } }
+      S.noteGids = S.noteGids.filter(x => x != g);
+    }
+    const depth = n => { let d = 0, p = n; while (p && p.parent && d < 30) { p = notes.find(x => x.id == p.parent); d++; } return d; };
+    for (const n of [...notes].sort((a, b) => depth(a) - depth(b))) {
+      const body = noteToGoogle(n), sig = JSON.stringify(body);
+      if (n.gid && n.sig === sig) continue;
+      try {
+        if (n.gid) {
+          try { await googleRequest('PATCH', tasksUrl(notesListId) + '/' + n.gid, body); }
+          catch (e) { if (!/ 404 | 410 /.test(String(e && e.message))) throw e; n.gid = null; }
+        }
+        if (!n.gid) { const r = await googleRequest('POST', tasksUrl(notesListId), body); if (!r || !r.id) continue; n.gid = r.id; }
+        n.sig = sig;
+        if (!S.noteGids.includes(n.gid)) S.noteGids.push(n.gid);
+        persist();
+      } catch (e) { syncFail(e); }
+    }
+  } finally { notesBusy = false; }
+  if (notesAgain) { notesAgain = false; syncNotes(); }
+}
+/* items that arrived on the default Google Tasks list and start with "note" -> notes with tag Inbox */
+const inboxNoteItems = () => (S.tasksMigrated && S.notesMigrated && inboxId
+  ? tasks.filter(t => t.gl === inboxId && t.p < 2 && NOTE_RE.test((t.icon ? t.icon + ' ' : '') + t.t)).map(t => ({ gid: t.gid, title: (t.icon ? t.icon + ' ' : '') + t.t, upd: Date.now() }))
+  : []);
+async function importInboxNotes(items) {
+  const made = [];
+  for (const it of items) {
+    const txt = (it.title || '').replace(NOTE_RE, '').trim();
+    if (!txt) continue;
+    const ts = it.upd || Date.now(), body = { title: txt.slice(0, NOTE_MAX), notes: 'Tag: Inbox\nCreated: ' + fmtTs(ts) };
+    try {
+      const r = await googleRequest('POST', tasksUrl(notesListId), body);
+      if (!r || !r.id) continue;
+      await googleRequest('DELETE', tasksUrl(inboxId) + '/' + it.gid);
+      tasks = tasks.filter(t => t.gid !== it.gid);
+      made.push({ id: id++, gid: r.id, t: body.title, tag: 'Inbox', ts, hold: false, parent: null, sig: JSON.stringify(body) });
+    } catch (e) { syncFail(e); }
+  }
+  return made;
+}
+async function refreshNotes(manual) {
+  if (USE_DUMMY_DATA || !S.notesMigrated || !notesListId || !_token) { if (manual) toast('Notes are not connected to Google right now'); return; }
+  try {
+    if (notesPending()) await syncNotes();
+    const [rn, inbox] = await Promise.all([fetchNotes(), S.tasksMigrated && inboxId ? fetchAllTasks(inboxId) : []]);
+    const items = inbox.filter(g => g.status != 'completed' && NOTE_RE.test(g.title || '')).map(g => ({ gid: g.id, title: g.title, upd: Date.parse(g.updated) || Date.now() }));
+    const made = await importInboxNotes(items);
+    notes = mergeNotes(rn.concat(made));
+    lastNotesRefresh = Date.now();
+    persist();
+    render();
+    if (manual) toast('Notes refreshed');
+  } catch (e) { syncFail(e); }
+}
+async function maybeMigrateNotes() {
+  if (S.notesMigrated || USE_DUMMY_DATA || !notesListId || !_token || isOpen()) return;
+  if (!notes.length) { S.notesMigrated = true; persist(); return refreshNotes(false); }
+  let remote = 0;
+  try { remote = (await fetchAllTasks(notesListId)).filter(g => (g.title || '').trim()).length; } catch (e) { return syncFail(e); }
+  if (isOpen()) return;
+  const n = notes.length, pl = x => (x == 1 ? '' : 's');
+  sheet(remote
+    ? `<h2>Notes in Google Tasks</h2><div class="sd">"Tempo Notes" already contains ${remote} note${pl(remote)}. You have ${n} note${pl(n)} on this device.</div><button class="btn" onclick="runNoteMigration('add')">Add my ${n} note${pl(n)}</button><button class="btn alt" style="margin-top:8px" onclick="runNoteMigration('replace')">Use only the notes from Google</button><button class="btn alt" style="margin-top:8px" onclick="close_()">Not now</button>`
+    : `<h2>Move ${n} note${pl(n)}?</h2><div class="sd">Tempo now stores notes in a Google Tasks list called "Tempo Notes". Your notes will be copied there. A copy is also kept on this device.</div><button class="btn" onclick="runNoteMigration('add')">Move notes</button><button class="btn alt" style="margin-top:8px" onclick="close_()">Not now</button>`);
+}
+async function runNoteMigration(mode) {
+  close_();
+  try { localStorage.setItem('tempo.notes.legacy', JSON.stringify({ at: Date.now(), notes })); }
+  catch (e) { return toast('Could not save a copy of your notes on this device. Nothing was changed.'); }
+  S.notesMigrated = true;
+  if (mode == 'replace') { notes = []; S.noteGids = []; persist(); return refreshNotes(true); }
+  persist();
+  toast('Moving notes…');
+  await syncNotes();
+  const left = notes.filter(x => !x.gid).length;
+  await refreshNotes(false);
+  toast(left ? left + ' note' + (left == 1 ? '' : 's') + ' could not be moved yet. Tempo will try again.' : 'Notes moved to Tempo Notes');
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (S.notesMigrated) syncNotes(); return; }
+  if (S.notesMigrated && dataLoaded && Date.now() - lastNotesRefresh > 30000) refreshNotes(false);
+});
 </script>
 </body>
 </html>
