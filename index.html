@@ -2,6 +2,33 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script id="config">
+/* =====================================================================
+   CONFIGURATION  –  the ONLY place in this file with keys, IDs or other
+   personal/identifying values. To share or publish the code, replace the
+   values in section 1 with the placeholders shown in the comments.
+   ===================================================================== */
+
+/* ---- 1. SENSITIVE / IDENTIFYING VALUES (anonymise these) ----------- */
+
+/* Google OAuth 2.0 Web client ID (Google Cloud Console > APIs & Services >
+   Credentials). Anonymised form: 'YOUR_CLIENT_ID.apps.googleusercontent.com'
+   – the app detects the 'YOUR_CLIENT_ID' prefix and shows a clear error. */
+const GOOGLE_CLIENT_ID = '929974204584-9mjhgim01rmm1ka0qeh84hnfu5cmelc2.apps.googleusercontent.com';
+
+/* Optional default Google Places API key for location search. Leave '' to
+   have each user enter their own key under Settings (stored only in the
+   browser). Anonymised form: ''  (or 'YOUR_PLACES_API_KEY'). */
+const GOOGLE_PLACES_API_KEY = '';
+
+/* ---- 2. NON-SENSITIVE SETTINGS -------------------------------------- */
+
+const GOOGLE_SCOPES = 'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/tasks';
+const PLACES_LANGUAGE = 'da';   /* language of location suggestions */
+const DRY_RUN = false;          /* true = log write requests instead of sending them */
+const USE_DUMMY_DATA = false;   /* true = demo data, no Google login */
+const MIN_EV_PX = 22;           /* minimum event height in the day view */
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5">
 <meta name="theme-color" content="#F2F4F8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0F141C" media="(prefers-color-scheme: dark)">
@@ -357,12 +384,7 @@ header .sub{white-space:nowrap}
 <div class="toast" id="toast"></div>
 
 <script>
-/* ================== CONFIGURATION ================== */
-const DRY_RUN = false;
-const USE_DUMMY_DATA = false;
-const GOOGLE_CLIENT_ID = '929974204584-9mjhgim01rmm1ka0qeh84hnfu5cmelc2.apps.googleusercontent.com';
-const GOOGLE_SCOPES = 'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/tasks';
-const MIN_EV_PX = 22;
+/* Configuration (keys, IDs, flags) lives in the <script id="config"> block at the very top of this file. */
 const $ = s => document.querySelector(s);
 
 /* ================== PER-ITEM REQUEST QUEUE ================== */
@@ -2696,7 +2718,7 @@ function locSug() {
       (hint ? `<div class="sub" style="padding:4px 8px">${hint}</div>` : '');
   };
   show(local());
-  const key = S.placesKey || '';
+  const key = S.placesKey || (GOOGLE_PLACES_API_KEY.indexOf('YOUR_') === 0 ? '' : GOOGLE_PLACES_API_KEY);
   if (!key || !navigator.onLine) return;
   locT = setTimeout(async () => {
     try {
@@ -2707,7 +2729,7 @@ function locSug() {
         method: 'POST',
         signal: locCtl.signal,
         headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key },
-        body: JSON.stringify({ input: raw, sessionToken: F.pst, languageCode: 'da' })
+        body: JSON.stringify({ input: raw, sessionToken: F.pst, languageCode: PLACES_LANGUAGE })
       });
       if (!r.ok) throw new Error('Places ' + r.status);
       const j = await r.json(), el = $('#fl');
