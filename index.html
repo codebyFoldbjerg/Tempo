@@ -135,6 +135,9 @@ h3{font-size:15px;margin-bottom:4px}
 .sy{font-size:17px;font-weight:800;line-height:1;color:var(--c,inherit);vertical-align:-1px;text-decoration:none!important}
 .done .tn{text-decoration:line-through;text-decoration-thickness:1px;opacity:.65}
 .done .sy{text-decoration:none!important;opacity:1}
+.ico{font-size:.8em}
+.done .ico{text-decoration:line-through;text-decoration-thickness:1px;opacity:.75;filter:grayscale(1)}
+.task.done .ico{opacity:1;filter:none}
 .tgn{color:color-mix(in srgb,var(--c) 78%,var(--ink));font-weight:700}
 .pend{color:#F08C00;font-weight:800;font-size:20px;line-height:1;padding-left:4px;margin-right:12px}
 .sechd{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--ink);margin:4px 0 2px;padding:3px 8px;border-radius:6px;background:color-mix(in srgb,#2F6FED 14%,var(--card));border-left:3px solid #2F6FED;cursor:pointer;user-select:none}
@@ -1991,7 +1994,7 @@ function pickRow(t) {
 function places() {
   return ['City Library, Main St 1', 'Smile Clinic, Main St 4', 'Central Station', 'Café Nord, Harbour Rd 12', 'Office, Tech Park 3', 'FitLife Gym, Oak Ave 8', 'Town Hall', 'Riverside Park', 'Grand Hotel, King St 2'];
 }
-function ic(s) { return s == '⚠️' ? '<span class="ex">⚠️</span>' : s; }
+function ic(s) { return s ? '<span class="ico">' + s + '</span>' : ''; }
 function evVis(d) { return evOn(d).filter(e => !evHid(e)); }
 /* Default visibility of calendars / task lists per tab (hidden names are stored); the header dots change the live copy. */
 function normTabHide(o) {
