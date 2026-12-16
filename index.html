@@ -165,16 +165,19 @@ body.task-compact .task .m{font-size:11px;line-height:1.2;margin-top:1px}
 .hr{height:54px;border-top:1px solid color-mix(in srgb,var(--line) 55%,transparent);position:relative}
 .hr small{position:absolute;left:-44px;top:-8px;font-size:11px;color:var(--mute)}
 .ev{
-  position:absolute;left:8px;right:6px;border-radius:8px;padding:2px 7px;font-size:12px;line-height:1.2;
+  position:absolute;left:8px;right:6px;border-radius:8px;padding:3px 7px;font-size:12px;line-height:1.2;
   min-height:22px;background:color-mix(in srgb,var(--c) 18%,var(--card));
-  border-left:4px solid var(--c);box-shadow:0 0 0 1px var(--bg);overflow:hidden;cursor:pointer;
+  border-left:4px solid var(--c);box-shadow:0 0 0 1.5px var(--bg);overflow:hidden;cursor:pointer;
   user-select:none;-webkit-touch-callout:none;
 }
 .ev .sub{font-size:11px;line-height:1.2}
+.ev .tm{display:none}
+.ev.dragging .tm{display:inline}
 .evh{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
+.evl{font-size:11px;line-height:1.25;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .ev.short{padding:1px 7px;font-size:12px;line-height:20px;border-radius:6px}
 .ev.short .evh{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ev.short .sl{display:none}
+.ev.short .evl,.ev.short .sl{display:none}
 .ev .sl{font-size:11.5px;line-height:1.25;color:var(--mute);display:block}
 .tk{
   position:absolute;right:6px;max-width:58%;z-index:3;height:26px;line-height:18px;
@@ -1367,6 +1370,7 @@ function render() {
 /* ================== VIEW: DAY ================== */
 function vDay() {
   const k = iso(cur), HS = S.start, HE = S.end, PX = 54, tlH = (HE - HS) * PX;
+  const CASC_H = 0.5, MAX_DEPTH = 3;
   const allEv = evOn(cur);
   const ev = allEv.filter(e => !evHid(e) && !e.allDay).map(e => evSpan(e, k));
   const ad = allEv.filter(e => !evHid(e) && e.allDay).map(e => evSpan(e, k));
@@ -1396,37 +1400,58 @@ function vDay() {
   if (gp.length) groups.push(gp);
 
   groups.forEach(grp => {
-    const cols = [], colEnds = [], placed = [];
+    const cols = [], placed = [];
     grp.forEach(item => {
-      let c = colEnds.findIndex(end => end <= item.vs + 1e-6);
-      if (c < 0) { c = colEnds.length; cols.push([]); colEnds.push(0); }
-      cols[c].push(item);
-      colEnds[c] = item.ve;
-      placed.push({ item, c });
-    });
-    const n = cols.length;
-    placed.forEach(({ item, c }) => {
-      let span = 1;
-      while (c + span < n) {
-        if (cols[c + span].some(o => o.vs < item.ve - 1e-6 && item.vs < o.ve - 1e-6)) break;
-        span++;
+      let chosen = -1, chosenDepth = 0;
+      for (let c = 0; c < cols.length; c++) {
+        const ov = cols[c].filter(p => p.item.ve > item.vs + 1e-6);
+        if (!ov.length) { chosen = c; chosenDepth = 0; break; }
+        if (ov.every(p => item.vs - p.item.vs >= CASC_H - 1e-6)) {
+          const d = Math.max(...ov.map(p => p.depth)) + 1;
+          if (d <= MAX_DEPTH) { chosen = c; chosenDepth = d; break; }
+        }
       }
-      lay.set(item.e.id, { c, n, span });
+      if (chosen < 0) { chosen = cols.length; cols.push([]); chosenDepth = 0; }
+      const rec = { item, c: chosen, depth: chosenDepth };
+      cols[chosen].push(rec);
+      placed.push(rec);
+    });
+
+    const weights = cols.map(col => col.some(p => p.depth > 0) ? 2 : 1);
+    const totalW = weights.reduce((s, w) => s + w, 0);
+    const starts = [];
+    let acc = 0;
+    for (let c = 0; c < cols.length; c++) { starts.push(acc / totalW); acc += weights[c]; }
+    const step = cols.length >= 3 ? 12 : 18;
+
+    placed.forEach(p => {
+      let endC = p.c + 1;
+      while (endC < cols.length) {
+        if (cols[endC].some(o => o.item.vs < p.item.ve - 1e-6 && p.item.vs < o.item.ve - 1e-6)) break;
+        endC++;
+      }
+      const leftFrac = starts[p.c];
+      const rightFrac = endC < cols.length ? starts[endC] : 1;
+      lay.set(p.item.e.id, { leftFrac, widthFrac: rightFrac - leftFrac, c: p.c, depth: p.depth, step });
     });
   });
 
   const evs = ev.map(e => {
     if (e.e <= HS || e.s >= HE) return '';
-    const ly = lay.get(e.id) || { c: 0, n: 1, span: 1 };
+    const ly = lay.get(e.id) || { leftFrac: 0, widthFrac: 1, c: 0, depth: 0, step: 18 };
+    const ind = ly.depth * ly.step;
     const top = Math.min(Math.max(0, e.s - HS) * PX, Math.max(0, tlH - MIN_EV_PX));
     const hPx = Math.max(MIN_EV_PX, (Math.min(e.e, HE) - Math.max(e.s, HS)) * PX - 2);
     const isShort = hPx < 32;
     const bt = (e.day == k || isRecEv(e)) ? blkT(e, k) : [];
     const sl = bt.map(({ t, s }) => `<span class="sl ${t.p == 2 ? 'done' : ''}"><b class="sy" style="--c:${col(t.tag)}">${SY[t.p]}</b> ${fmt(s)} ${ic(t.icon)} <span class="tn">${esc(t.t)}</span></span>`).join('');
-    const totLines = Math.max(1, Math.floor((hPx - 4) / 14.5));
-    const maxLines = Math.max(1, totLines - (sl ? Math.min(bt.length, totLines - 1) : 0));
+    const loc = !isShort && e.loc && hPx >= 44 ? `<div class="evl">${esc(e.loc)}</div>` : '';
+    const totLines = Math.max(1, Math.floor((hPx - 6) / 14.5));
+    const extraLines = (loc ? 1 : 0) + (sl ? bt.length : 0);
+    const maxLines = Math.max(1, totLines - Math.min(extraLines, totLines - 1));
     const clamp = isShort ? '' : ` style="-webkit-line-clamp:${maxLines}"`;
-    return `<div class="ev${isShort ? ' short' : ''}" data-dk="e${e.id}" onclick="detail('event',${e.id},'${k}')" style="--c:${ec(e)};top:${top}px;left:calc(8px + ${ly.c} * (100% - 14px) / ${ly.n});width:calc(${ly.span} * (100% - 14px) / ${ly.n} - 3px);right:auto;z-index:${1 + ly.c};height:${hPx}px"><div class="evh"${clamp}><b>${esc(e.t)}</b>${xdots(e)} <span class="sub"><span class="tm">${fmt(e.s)}–${fmt(e.e)}</span>${e.rec != 'none' ? ' ↻' : ''}${dayTag(e)}</span></div>${sl}</div>`;
+    const sh = ly.depth ? 'box-shadow:0 0 0 1.5px var(--bg),0 2px 6px #0002;' : '';
+    return `<div class="ev${isShort ? ' short' : ''}" data-dk="e${e.id}" onclick="detail('event',${e.id},'${k}')" style="--c:${ec(e)};top:${top}px;left:calc(8px + ${ly.leftFrac} * (100% - 14px) + ${ind}px);width:calc(${ly.widthFrac} * (100% - 14px) - ${ind}px - 2px);right:auto;z-index:${1 + ly.depth * 4 + ly.c};${sh}height:${hPx}px"><div class="evh"${clamp}><b>${esc(e.t)}</b>${xdots(e)} <span class="sub"><span class="tm">${fmt(e.s)}–${fmt(e.e)}</span>${e.rec != 'none' ? ' ↻' : ''}${dayTag(e)}</span></div>${loc}${sl}</div>`;
   }).join('');
 
   let last = -9e9;
