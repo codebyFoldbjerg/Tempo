@@ -163,16 +163,16 @@ body.task-compact .task .m{font-size:11px;line-height:1.2;margin-top:1px}
 .adev.tk0{background:color-mix(in srgb,var(--c) 14%,var(--card));border:1.5px dotted var(--c)}
 .tl{position:relative;margin-left:44px;border-left:1px solid var(--line)}
 .hr{height:54px;border-top:1px solid color-mix(in srgb,var(--line) 55%,transparent);position:relative}
-.hr small{position:absolute;left:-44px;top:-8px;font-size:11px;color:var(--mute);font-variant-numeric:tabular-nums}
+.hr small{position:absolute;left:-44px;top:-8px;font-size:11px;color:var(--mute)}
 .ev{
-  position:absolute;left:8px;right:6px;border-radius:10px;padding:4px 7px;font-size:12.5px;line-height:1.25;
-  min-width:0;min-height:22px;background:color-mix(in srgb,var(--c) 18%,var(--card));
+  position:absolute;left:8px;right:6px;border-radius:12px;padding:6px 9px;font-size:13px;
+  min-height:22px;background:color-mix(in srgb,var(--c) 18%,var(--card));
   border-left:4px solid var(--c);overflow:hidden;cursor:pointer;
   user-select:none;-webkit-touch-callout:none;
 }
-.ev.short{padding:2px 7px;font-size:12px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ev.short .sl,.ev.short .loc{display:none}
-.ev .sl{font-size:11.5px;color:var(--mute);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev.short{padding:2px 8px;font-size:12px;line-height:18px;white-space:nowrap;text-overflow:ellipsis}
+.ev.short .sl{display:none}
+.ev .sl{font-size:11.5px;color:var(--mute);display:block}
 .tk{
   position:absolute;right:6px;max-width:58%;z-index:3;height:26px;line-height:18px;
   font-size:12px;padding:3px 9px;border-radius:99px;
@@ -1251,8 +1251,8 @@ const ec = e => {
 const nTags = () => [...new Set(['Inbox', ...(S.keepTags || []), ...notes.map(n => n.tag)])].sort();
 const keepTag = t => (S.keepTags || []).includes(t);
 const defNoteTag = () => (nTags().includes('General') ? 'General' : 'Inbox');
-const fmt = h => { let H = Math.floor(h), m = Math.round((h - H) * 60); if (m === 60) { H++; m = 0; } return String(H).padStart(2, '0') + ':' + String(m).padStart(2, '0'); };
-const t24 = h => fmt(h);
+const fmt = h => { const H = Math.floor(h), m = Math.round((h - H) * 60); return H + ':' + String(m).padStart(2, '0'); };
+const t24 = h => fmt(h).padStart(5, '0');
 const hh = x => { const [a, b] = x.split(':'); return +a + b / 60; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const hrs = a => a.filter(e => !e.allDay).reduce((s, e) => s + e.e - e.s, 0);
@@ -1363,7 +1363,7 @@ function render() {
 
 /* ================== VIEW: DAY ================== */
 function vDay() {
-  const k = iso(cur), HS = S.start, HE = S.end, PX = 54, EPS = 1e-6;
+  const k = iso(cur), HS = S.start, HE = S.end, PX = 54;
   const allEv = evOn(cur);
   const ev = allEv.filter(e => !evHid(e) && !e.allDay).map(e => evSpan(e, k));
   const ad = allEv.filter(e => !evHid(e) && e.allDay).map(e => evSpan(e, k));
@@ -1375,48 +1375,39 @@ function vDay() {
   const tm = [...tk.filter(t => t.time != null), ...extra, ...vo.filter(o => o.time != null)].sort((a, b) => a.time - b.time);
 
   let h = '';
-  for (let i = HS; i < HE; i++) h += `<div class="hr"><small>${fmt(i)}</small></div>`;
+  for (let i = HS; i < HE; i++) h += `<div class="hr"><small>${i}:00</small></div>`;
 
-  const vis = ev.filter(e => e.e > HS && e.s < HE).map(e => {
-    const vs = Math.max(e.s, HS);
-    const ve = Math.min(HE, Math.max(e.e, vs + MIN_EV_PX / PX));
-    return { e, vs, ve };
-  }).sort((a, b) => a.vs - b.vs || b.ve - a.ve);
-
-  const lay = new Map(), groups = [];
+  const vis = ev.filter(e => e.e > HS && e.s < HE), lay = new Map(), groups = [];
   let gp = [], ge = -1;
-  vis.forEach(item => {
-    if (gp.length && item.vs >= ge - EPS) { groups.push(gp); gp = []; ge = -1; }
-    gp.push(item);
-    ge = Math.max(ge, item.ve);
+  vis.forEach(e => {
+    if (gp.length && (e.s - gp[gp.length - 1].s >= 0.45 || e.s >= ge)) { groups.push(gp); gp = []; ge = -1; }
+    gp.push(e);
+    ge = Math.max(ge, Math.max(e.e, e.s + MIN_EV_PX / 54));
   });
   if (gp.length) groups.push(gp);
 
   groups.forEach(grp => {
     const ends = [], cs = [];
-    grp.forEach(item => {
-      let c = ends.findIndex(x => x <= item.vs + EPS);
+    grp.forEach(e => {
+      let c = ends.findIndex(x => x <= e.s);
       if (c < 0) c = ends.length;
-      ends[c] = item.ve;
+      ends[c] = Math.max(e.e, e.s + MIN_EV_PX / 54);
       cs.push(c);
     });
-    grp.forEach((item, i) => {
-      lay.set(item.e, { c: cs[i], n: ends.length });
+    grp.forEach((e, i) => {
+      const gi = groups.indexOf(grp);
+      const dp = Math.min(3, vis.filter(o => o !== e && groups.findIndex(q => q.includes(o)) < gi && Math.max(o.e, o.s + MIN_EV_PX / 54) > e.s).length);
+      lay.set(e.id, { c: cs[i], n: ends.length, dp });
     });
   });
 
-  const gap = 3;
   const evs = ev.map(e => {
     if (e.e <= HS || e.s >= HE) return '';
-    const ly = lay.get(e) || { c: 0, n: 1 };
-    const evH = Math.max(MIN_EV_PX, (Math.min(e.e, HE) - Math.max(e.s, HS)) * PX - 2);
-    const top = Math.min(Math.max(0, e.s - HS) * PX, (HE - HS) * PX - evH);
-    const left = ly.n === 1 ? '8px' : `calc(8px + ${ly.c} * ((100% - 14px + ${gap}px) / ${ly.n}))`;
-    const width = ly.n === 1 ? 'calc(100% - 14px)' : `calc((100% - 14px - ${(ly.n - 1) * gap}px) / ${ly.n})`;
+    const ly = lay.get(e.id) || { c: 0, n: 1, dp: 0 }, ind = ly.dp * 12;
     const sl = (e.day == k || isRecEv(e))
       ? blkT(e, k).map(({ t, s }) => `<span class="sl ${t.p == 2 ? 'done' : ''}"><b class="sy" style="--c:${col(t.tag)}">${SY[t.p]}</b> ${fmt(s)} ${ic(t.icon)} <span class="tn">${esc(t.t)}</span></span>`).join('')
       : '';
-    return `<div class="ev${evH <= 44 ? ' short' : ''}" data-dk="e${e.id}" onclick="detail('event',${e.id},'${k}')" style="--c:${ec(e)};top:${top}px;left:${left};width:${width};right:auto;height:${evH}px"><b>${esc(e.t)}</b>${xdots(e)} <span class="sub"><span class="tm">${fmt(e.s)}–${fmt(e.e)}</span>${e.rec != 'none' ? ' ↻' : ''}${dayTag(e)}</span>${sl}</div>`;
+    return `<div class="ev${(e.e - e.s) < 0.75 ? ' short' : ''}" data-dk="e${e.id}" onclick="detail('event',${e.id},'${k}')" style="--c:${ec(e)};top:${Math.max(0, e.s - HS) * PX}px;left:calc(8px + ${ind}px + ${ly.c} * (100% - 14px - ${ind}px) / ${ly.n});width:calc((100% - 14px - ${ind}px) / ${ly.n} - 3px);right:auto;z-index:${1 + ly.dp};${ly.dp ? 'box-shadow:0 2px 8px #0003;' : ''}height:${Math.max(MIN_EV_PX, (Math.min(e.e, HE) - Math.max(e.s, HS)) * PX - 2)}px"><b>${esc(e.t)}</b>${xdots(e)} <span class="sub"><span class="tm">${fmt(e.s)}–${fmt(e.e)}</span>${e.rec != 'none' ? ' ↻' : ''}${dayTag(e)}</span>${sl}</div>`;
   }).join('');
 
   let last = -9e9;
@@ -2269,4 +2260,1565 @@ function parseVoice(text) {
   let t = ' ' + text.trim() + ' ', low = t.toLowerCase(), type = 'task';
   if (/\b(event|meeting|appointment|lunch|dinner|call with)\b/.test(low)) type = 'event';
   if (/^\s*(note|remember that|jot down)\b/.test(low)) {
-    return { type: 'note', title: text.trim().replace(/^(note( that)?|remember that|jot down)[\s,:]*/i, ''), d
+    return { type: 'note', title: text.trim().replace(/^(note( that)?|remember that|jot down)[\s,:]*/i, ''), d: null, s: null, tag: null };
+  }
+  let d = null, s = null, tag = null;
+  const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  if (/\bday after tomorrow\b/.test(low)) { d = iso(add(TODAY, 2)); t = t.replace(/day after tomorrow/i, ' '); }
+  else if (/\btomorrow\b/.test(low)) { d = iso(add(TODAY, 1)); t = t.replace(/tomorrow/i, ' '); }
+  else if (/\btoday\b/.test(low)) { d = iso(TODAY); t = t.replace(/today/i, ' '); }
+  else days.forEach((n, i) => {
+    if (!d && new RegExp('\\b' + n).test(low)) {
+      d = iso(add(TODAY, (i - TODAY.getDay() + 7) % 7 || 7));
+      t = t.replace(new RegExp('(?:on |next )?' + n, 'i'), ' ');
+    }
+  });
+  const m = t.match(/\b(?:at|@)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?/i);
+  if (m) {
+    let h = +m[1];
+    const ap = (m[3] || '').toLowerCase();
+    if (ap[0] == 'p' && h < 12) h += 12;
+    if (ap[0] == 'a' && h == 12) h = 0;
+    s = h + (+(m[2] || 0)) / 60;
+    t = t.replace(m[0], ' ');
+  } else if (/\bnoon\b/i.test(t)) {
+    s = 12;
+    t = t.replace(/(?:at )?noon/i, ' ');
+  }
+  const tg = t.match(/#(\w+)/) || t.match(/\b(?:tag|list)\s+(\w+)/i) || t.match(/\b(?:in (?:the )?)?(\w+) list\b/i);
+  if (tg) {
+    const w = tg[1].toLowerCase();
+    tag = Object.keys(L).find(k => k.toLowerCase() == w) || (w[0].toUpperCase() + w.slice(1));
+    t = t.replace(tg[0], ' ');
+  }
+  t = t.replace(/\s+/g, ' ').trim();
+  for (let i = 0; i < 4; i++) {
+    t = t.replace(/^(?:please|add|create|make|new|schedule|set up|remind me to|remember to|a task|an event|task|event|a|an|to|for)\b[\s,:]*/i, '');
+  }
+  t = t.replace(/[\s,]+(?:on|at|for|in|by)?\s*$/i, '').trim();
+  if (!t) t = text.trim();
+  return { type, title: t[0].toUpperCase() + t.slice(1), d, s, tag };
+}
+function applyParsed(r) {
+  openForm(r.type, null, r.title, (r.d || r.s != null) ? { d: r.d || iso(TODAY), s: r.s ?? 9 } : null);
+  if (r.type == 'task') {
+    if (r.s == null) F.s = '';
+    if (r.tag) {
+      if (L[r.tag]) F.tag = r.tag;
+      else { F.nt = r.tag; F.tag = 'Uncategorized'; }
+    }
+  }
+  redraw();
+  toast('Filled in from your voice input. Check and save.');
+}
+
+/* ================== ICONS & PERSISTENCE ================== */
+function pauseIcon(z) {
+  return `<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="currentColor" style="color:var(--ink)" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>`;
+}
+function playIcon(z) {
+  return `<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="currentColor" style="color:var(--ink)" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>`;
+}
+function tl(x) { return x == 'Uncategorized' ? 'N/C' : x; }
+
+let lastSaved = '', lastCache = '', lastNotesSig = null, noteT = null, notesBusy = false, notesAgain = false, lastNotesRefresh = 0;
+function persist() {
+  try {
+    S.sortBy = sortBy;
+    const js = JSON.stringify({ S, calOff: [...calOff], findOff: [...findOff], notes, nSel: [...nSel], sortBy });
+    if (js !== lastSaved) { localStorage.setItem('tempo.v1', js); lastSaved = js; }
+    const ns = JSON.stringify(notes.map(n => [n.id, n.t, n.tag, n.ts, n.hold, n.parent]));
+    if (lastNotesSig === null) lastNotesSig = ns;
+    else if (ns !== lastNotesSig) { lastNotesSig = ns; clearTimeout(noteT); noteT = setTimeout(syncNotes, 4000); }   /* render() calls persist() very often: only write real changes */
+    if (dataLoaded) { clearTimeout(cacheT); cacheT = setTimeout(saveCache, 1500); }
+  } catch (e) {}
+}
+function loadState() {
+  try {
+    const o = JSON.parse(localStorage.getItem('tempo.v1') || 'null');
+    if (o) {
+      Object.assign(S, o.S || {});
+      calOff = new Set(o.calOff || []);
+      findOff = new Set(o.findOff || []);
+      if (Array.isArray(o.notes)) notes = o.notes;
+      if (Array.isArray(o.nSel)) nSel = new Set(o.nSel);
+      if (o.sortBy) sortBy = o.sortBy;
+    }
+  } catch (e) {}
+  S.collapsedSections = S.collapsedSections || {};
+  S.noteTagOrder = S.noteTagOrder || [];
+  S.tagColors = S.tagColors || {};
+  S.tabHide = normTabHide(S.tabHide);
+  S.keepTags = Array.isArray(S.keepTags) ? S.keepTags : ['Inbox'];
+  S.noteGids = Array.isArray(S.noteGids) ? S.noteGids : [];
+  buildTH();
+  S.holidays = !!S.holidays;
+  S.findParts = normFindParts(S.findParts);
+  S.findDur = Array.isArray(S.findDur) && S.findDur.length == 3 ? S.findDur.map(h => Math.min(8, Math.max(0.25, +h || 1))) : [0.5, 1, 2];
+  S.placesKey = S.placesKey || '';
+  S.taskView = S.taskView || 'full';
+  sortBy = S.sortBy || sortBy || 'date';
+  notes.forEach(n => { if (n.ts < 1e9) n.ts = Date.now() - n.ts * 36e5; });
+  applyTheme();
+}
+
+function logMove(t, nd, nt) {
+  const od = t.date;
+  if (!od || (od == nd && t.time == nt)) return;
+  if ((od < iso(TODAY) && t.p < 2) || (t.hist && t.hist.length)) {
+    (t.hist = t.hist || []).push('Moved from ' + dl(od) + (t.time != null ? ' ' + fmt(t.time) : '') + ' to ' + (nd ? dl(nd) : 'unplanned') + (nt != null ? ' ' + fmt(nt) : '') + ' (changed ' + dl(iso(TODAY)) + ')');
+  }
+}
+function planTask(t, nd, nt, blk) {
+  logMove(t, nd, nt);
+  t.date = nd;
+  t.time = nt;
+  t.blk = blk || null;
+  delete t.blkGid;
+  updateTask(t);
+}
+function tpDown(i) {
+  lpFired = false;
+  clearTimeout(lpT);
+  if (taskMode) return;
+  lpT = setTimeout(() => {
+    lpFired = true;
+    taskMode = true;
+    taskSelIds = new Set([i]);
+    render();
+    if (navigator.vibrate) navigator.vibrate(20);
+  }, 550);
+}
+function tpUp() { clearTimeout(lpT); }
+function taskClick(i) {
+  if (lpFired) { lpFired = false; return; }
+  if (taskMode) {
+    taskSelIds.has(i) ? taskSelIds.delete(i) : taskSelIds.add(i);
+    render();
+  } else {
+    detail('task', i);
+  }
+}
+function taskDateSheet() {
+  sheet(`<h2>Move ${taskSelIds.size} task${taskSelIds.size == 1 ? '' : 's'} to a date</h2><div class="sd">The date changes and any set time is cleared.</div><input id="mvd" type="date" value="${iso(TODAY)}"><button class="btn" onclick="moveSel($('#mvd').value)">Move</button>`);
+}
+function moveSel(d) {
+  if (!d) return toast('Pick a date');
+  const sn = snapState(), sel = tasks.filter(t => taskSelIds.has(t.id));
+  sel.forEach(t => planTask(t, d, null, null));
+  taskMode = false;
+  taskSelIds = new Set();
+  close_();
+  synced('Moved ' + sel.length + ' task' + (sel.length == 1 ? '' : 's') + ' to ' + dl(d), undoTo(sn));
+  render();
+}
+function delSelSheet() {
+  const sel = tasks.filter(t => taskSelIds.has(t.id)), n = sel.length;
+  if (!n) return toast('Nothing selected');
+  const rep = sel.filter(t => t.rec && t.rec != 'none' && t.date).length;
+  sheet(`<h2>Delete ${n} task${n == 1 ? '' : 's'}?</h2>${rep ? `<div class="sd">${rep} repeating task${rep == 1 ? '' : 's'} will move to the next occurrence instead.</div>` : ''}<button class="btn" style="background:#E5484D;color:#fff" onclick="doDelSel()">Delete</button><button class="btn alt" onclick="close_()">Cancel</button>`);
+}
+function taskToNote(i) {
+  const t = tasks.find(x => x.id == i);
+  if (!t) return;
+  const sn = snapState(), fns = [() => deleteTask(t)];
+  notes.unshift({ id: id++, t: (t.t + (t.desc ? '\n' + t.desc : '')).slice(0, NOTE_MAX), tag: defNoteTag(), ts: Date.now() });
+  tasks = tasks.filter(x => x !== t);
+  persist();
+  close_();
+  render();
+  queueDelete(fns);
+  toast('Task converted to note', () => { pendingDel = pendingDel.filter(f => !fns.includes(f)); undoTo(sn)(); });
+}
+function doDelSel() {
+  const sn = snapState(), fns = [], upd = [], sel = tasks.filter(t => taskSelIds.has(t.id));
+  sel.forEach(t => {
+    if (t.rec && t.rec != 'none' && t.date) { skipTo(t); upd.push(t); }
+    else { tasks = tasks.filter(x => x !== t); fns.push(() => deleteTask(t)); }
+  });
+  upd.forEach(t => updateTask(t));
+  taskMode = false;
+  taskSelIds = new Set();
+  close_();
+  render();
+  queueDelete(fns);
+  toast(DRY_RUN ? 'Deleted (dry run)' : 'Deleted ' + sel.length + ' task' + (sel.length == 1 ? '' : 's'), () => {
+    pendingDel = pendingDel.filter(f => !fns.includes(f));
+    undoTo(sn)();
+    upd.forEach(t => { const t0 = tasks.find(x => x.id == t.id); if (t0) updateTask(t0); });
+  });
+}
+function setS(k, v) {
+  S[k] = v;
+  if (k == 'start' && S.end <= S.start) S.end = S.start + 1;
+  if (k == 'end' && S.end <= S.start) S.start = S.end - 1;
+  render();
+  settingsSheet();
+}
+function setTheme(m) { S.theme = m; applyTheme(); render(); settingsSheet(); }
+function notesToMarkdown() {
+  const pad = n => String(n).padStart(2, '0');
+  const dt = ts => {
+    const d = new Date(ts);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  };
+  return '# Tempo notes\nBackup made: ' + dt(Date.now()) + '\nNotes: ' + notes.length + '\n\n---\n\n' +
+    [...notes].sort((a, b) => a.ts - b.ts).map(n =>
+      '## ' + dt(n.ts) + '\nNote: ' + n.id + '\nTag: ' + n.tag +
+      (n.parent ? '\nUnder note: ' + n.parent : '') +
+      (n.hold ? '\nStatus: on hold' : '') + '\n\n' + n.t.replace(/^---/gm, '\\---') + '\n'
+    ).join('\n---\n\n');
+}
+function downloadMd() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([notesToMarkdown()], { type: 'text/markdown' }));
+  a.download = 'tempo-notes-backup.md';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  toast('Downloading tempo-notes-backup.md');
+}
+function dragAuto() {
+  const s = dragState;
+  if (!s || s.k[0] != 'u') return;
+  if (s.y < 90) scrollBy(0, -10);
+  else if (s.y > innerHeight - 110) scrollBy(0, 10);
+  dragMove(s.y);
+  requestAnimationFrame(dragAuto);
+}
+function deleteSelected() {
+  const ids = new Set(noteSelIds);
+  if (!ids.size) return;
+  const before = notes.map(n => ({ ...n }));
+  notes = notes.filter(n => !ids.has(n.id));
+  notes.forEach(n => {
+    let p = n.parent;
+    while (p && ids.has(p)) {
+      const pn = before.find(x => x.id == p);
+      p = pn ? pn.parent : null;
+    }
+    n.parent = p || null;
+  });
+  noteMode = false;
+  noteSelIds = new Set();
+  render();
+  toast('Deleted ' + ids.size + ' note' + (ids.size == 1 ? '' : 's'), () => { notes = before; render(); });
+}
+function snapState() { return JSON.stringify({ tasks, events, notes }); }
+function undoTo(s) {
+  return () => {
+    const o = JSON.parse(s);
+    tasks = o.tasks;
+    events = o.events;
+    notes = o.notes;
+    render();
+    if (isOpen() && (D.kind == 'task' || D.kind == 'event')) sheet(detHtml());
+  };
+}
+
+/* ================== NOTES DRAG ================== */
+function ndStart(el, x, y) {
+  const h = el.closest('.note[data-nid]');
+  if (!h) return;
+  ndState = { id: +h.dataset.nid, x0: x, y0: y, g: null, tgt: null, on: false, el: h, y, x, lastNote: null };
+}
+function ndAuto() {
+  const s = ndState;
+  if (!s || !s.on) return;
+  if (s.y < 90) scrollBy(0, -10);
+  else if (s.y > innerHeight - 110) scrollBy(0, 10);
+  ndHit(s.x, s.y);
+  requestAnimationFrame(ndAuto);
+}
+function ndHit(x, y) {
+  const s = ndState;
+  if (!s || !s.on) return;
+  s.g.style.top = Math.max(4, y - 44) + 'px';
+  document.querySelectorAll('.drop,.drop-top').forEach(q => q.classList.remove('drop', 'drop-top'));
+  let tgt = null, lbl = 'Release to cancel', kind = '';
+  const el = document.elementFromPoint(x, y), nr = el && el.closest('.note[data-nid]'), cd = el && el.closest('.card[data-tag]');
+  if (nr && +nr.dataset.nid != s.id) {
+    const r = nr.getBoundingClientRect(), f = (y - r.top) / Math.max(1, r.height), nid = +nr.dataset.nid;
+    if ((f >= .2 && f <= .8) || (s.lastNote === nid && f >= .1 && f <= .9)) {
+      tgt = { type: 'note', id: nid };
+      s.lastNote = nid;
+      nr.classList.add('drop');
+      const pn = notes.find(q => q.id == nid);
+      lbl = 'Indent under: ' + (pn ? pn.t : '');
+      kind = 'indent';
+    } else if (f < .2) {
+      tgt = { type: 'note-before', id: nid };
+      nr.classList.add('drop-top');
+      lbl = 'Move above: ' + (notes.find(q => q.id == nid) || {}).t;
+      kind = 'outdent';
+    } else {
+      s.lastNote = null;
+    }
+  } else if (nr) {
+    s.lastNote = null;
+  } else if (cd) {
+    s.lastNote = null;
+    tgt = { type: 'tag', tag: cd.dataset.tag };
+    cd.classList.add('drop');
+    lbl = 'Move to: ' + cd.dataset.tag;
+    kind = 'tag';
+  } else {
+    s.lastNote = null;
+    if (y < 80) {
+      tgt = { type: 'top' };
+      lbl = 'Move to top level';
+      kind = 'top';
+    }
+  }
+  s.tgt = tgt;
+  const g = s.g;
+  if (g) {
+    g.dataset.kind = kind || '';
+    const sm = g.querySelector('small');
+    if (sm) sm.textContent = lbl;
+  }
+}
+function ndMove(x, y) {
+  const s = ndState;
+  if (!s) return;
+  s.x = x;
+  s.y = y;
+  if (!s.on) {
+    if (Math.hypot(x - s.x0, y - s.y0) < 8) return;
+    const n = notes.find(q => q.id == s.id);
+    if (!n) { ndState = null; return; }
+    s.on = true;
+    const g = document.createElement('div');
+    g.className = 'ghost on nd';
+    const b = document.createElement('b');
+    b.textContent = n.t;
+    b.style.cssText = 'overflow:hidden;text-overflow:ellipsis';
+    const sm = document.createElement('small');
+    g.appendChild(b);
+    g.appendChild(sm);
+    document.body.appendChild(g);
+    s.g = g;
+    document.body.classList.add('nd-active');
+    if (s.el) s.el.classList.add('ndrag');
+    if (navigator.vibrate) navigator.vibrate(10);
+    requestAnimationFrame(ndAuto);
+  }
+  ndHit(x, y);
+}
+function ndEnd() {
+  const s = ndState;
+  if (!s) return;
+  ndState = null;
+  document.body.classList.remove('nd-active');
+  if (!s.on) return;
+  s.g.remove();
+  if (s.el) s.el.classList.remove('ndrag');
+  document.querySelectorAll('.drop,.drop-top').forEach(q => q.classList.remove('drop', 'drop-top'));
+  dragJust = true;
+  setTimeout(() => { dragJust = false; }, 350);
+  if (!s.tgt) return;
+
+  const sn = snapState(), n = notes.find(q => q.id == s.id);
+  if (!n) return;
+  const ds = [], st = [n.id];
+  while (st.length) {
+    const c = st.pop();
+    notes.filter(q => q.parent == c).forEach(q => { ds.push(q.id); st.push(q.id); });
+  }
+  if (s.tgt.type == 'note') {
+    const p = notes.find(q => q.id == s.tgt.id);
+    if (!p || ds.includes(p.id)) return;
+    n.parent = p.id;
+    n.tag = p.tag;
+    toast('Indented under another note', undoTo(sn));
+  } else if (s.tgt.type == 'note-before') {
+    const p = notes.find(q => q.id == s.tgt.id);
+    if (!p || ds.includes(p.id)) return;
+    n.parent = p.parent || null;
+    n.tag = p.tag;
+    toast('Moved to top level in ' + n.tag, undoTo(sn));
+  } else if (s.tgt.type == 'tag') {
+    n.parent = null;
+    n.tag = s.tgt.tag;
+    toast('Moved to ' + n.tag, undoTo(sn));
+  } else if (s.tgt.type == 'top') {
+    n.parent = null;
+    toast('Moved to top level', undoTo(sn));
+  } else {
+    return;
+  }
+  notes.forEach(q => { if (ds.includes(q.id)) q.tag = n.tag; });
+  render();
+}
+
+function closeX() {
+  if (typeof voiceRec !== 'undefined' && voiceRec) { voiceCancel(); return; }
+  close_();
+}
+async function startApp() {
+  loadStoredToken();
+  if (!USE_DUMMY_DATA && loadCache()) render();
+  if (USE_DUMMY_DATA || _token) return initData();
+  try { await requestToken(''); } catch (e) { showLoginButton(); return; }
+  initData();
+}
+function bdg(t) {
+  return (t.time != null ? `<span class="bdg">\u23F2\uFE0E ${fmt(t.time)}</span>` : '') +
+    (t.rec && t.rec != 'none' ? `<span class="bdg">\u21BB ${esc(t.rec)}</span>` : '') +
+    (t.rem != null ? `<span class="bdg">\u26A1\uFE0E ${t.rem} min</span>` : '');
+}
+
+/* ================== RULE UI ================== */
+function ruleUi() {
+  const u = parseRule(F.rec);
+  const FQ = [['none', 'Does not repeat'], ['d', 'Daily'], ['w', 'Weekly'], ['m', 'Monthly'], ['y', 'Yearly']];
+  const un = { d: 'days', w: 'weeks', m: 'months', y: 'years' };
+  let h = `<select onchange="recSet('u',this.value)">${FQ.map(([v, l]) => `<option value="${v}" ${(u ? u.u : 'none') == v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  if (u) {
+    h += `<div class="row" style="margin-top:6px"><span class="sub">Every</span><input type="number" min="1" max="99" value="${u.n}" style="width:70px" onchange="recSet('n',this.value)"><span class="sub">${un[u.u]}</span></div>`;
+    if (u.u == 'w') {
+      h += `<div class="row" style="margin-top:6px">${[1, 2, 3, 4, 5, 6, 0].map(i => `<button class="chip ${u.days && u.days.includes(i) ? 'on' : ''}" onclick="recDay(${i})">${['S', 'M', 'T', 'W', 'T', 'F', 'S'][i]}</button>`).join('')}</div>`;
+    }
+    h += `<div class="sub">Ends (optional)</div><input type="date" value="${u.until || ''}" onchange="recSet('until',this.value)">`;
+  }
+  return h;
+}
+function recBuild(u) {
+  if (!u) return 'none';
+  const w = { d: 'day', w: 'week', m: 'month', y: 'year' }[u.u];
+  const b = u.n > 1 ? 'every ' + u.n + ' ' + w + 's' : { d: 'daily', w: 'weekly', m: 'monthly', y: 'yearly' }[u.u];
+  return b + (u.days && u.days.length ? ' on ' + u.days.map(i => WD3[i][0].toUpperCase() + WD3[i].slice(1)).join(',') : '') + (u.until ? ' until ' + u.until : '');
+}
+function recSet(k, v) {
+  snap();
+  let u = parseRule(F.rec);
+  if (k == 'u') u = v == 'none' ? null : { u: v, n: u ? u.n : 1, until: u && u.until };
+  else if (k == 'n') u.n = Math.max(1, +v || 1);
+  else u.until = v || undefined;
+  if (u && u.u != 'w') delete u.days;
+  F.rec = recBuild(u);
+  redraw();
+}
+function recDay(i) {
+  snap();
+  const u = parseRule(F.rec), a = new Set(u.days || []);
+  a.has(i) ? a.delete(i) : a.add(i);
+  u.days = [...a];
+  F.rec = recBuild(u);
+  redraw();
+}
+function rruleOf(rec, allDay) {
+  const u = parseRule(rec);
+  if (!u) return null;
+  let r = 'RRULE:FREQ=' + { d: 'DAILY', w: 'WEEKLY', m: 'MONTHLY', y: 'YEARLY' }[u.u];
+  if (u.n > 1) r += ';INTERVAL=' + u.n;
+  if (u.days) r += ';BYDAY=' + u.days.map(x => ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'][x]).join(',');
+  if (u.until) r += ';UNTIL=' + u.until.replace(/-/g, '') + (allDay ? '' : 'T235959Z');
+  return r;
+}
+
+let tkHide = new Set(), locT = null, locCtl = null, findLast = null;
+const tagVis = t => !tkHide.has(t.tag);
+function recOn(e, d, k, b) {
+  const u = parseRule(e.rec);
+  if (!u) return false;
+  if (u.until && k > u.until) return false;
+  const df = Math.round((d - b) / 864e5);
+  if (u.u == 'd') return df % u.n == 0;
+  if (u.u == 'w') {
+    if (u.days) {
+      const w = Math.round((wk(d) - wk(b)) / (7 * 864e5));
+      return w >= 0 && w % u.n == 0 && u.days.includes(d.getDay());
+    }
+    return df % (7 * u.n) == 0;
+  }
+  const mo = (d.getFullYear() - b.getFullYear()) * 12 + d.getMonth() - b.getMonth();
+  if (u.u == 'm') return mo % u.n == 0 && d.getDate() == b.getDate();
+  return mo % (12 * u.n) == 0 && d.getMonth() == b.getMonth() && d.getDate() == b.getDate();
+}
+
+/* ================== HOLIDAYS & LOCATION ================== */
+function easter(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  return new Date(y, Math.floor((h + l - 7 * m + 114) / 31) - 1, (h + l - 7 * m + 114) % 31 + 1);
+}
+const _hol = {};
+function holidays(y) {
+  if (_hol[y]) return _hol[y];
+  const E = easter(y), o = n => iso(add(E, n));
+  const l = [[y + '-01-01', 'Nytårsdag'], [o(-3), 'Skærtorsdag'], [o(-2), 'Langfredag'], [o(0), 'Påskedag'], [o(1), '2. påskedag']];
+  if (y <= 2023) l.push([o(26), 'Store bededag']);
+  l.push([o(39), 'Kristi himmelfartsdag'], [o(49), 'Pinsedag'], [o(50), '2. pinsedag'], [y + '-12-25', 'Juledag'], [y + '-12-26', '2. juledag']);
+  return _hol[y] = l.map(([k, t], i) => ({ id: -(y * 100 + i + 1), t, cal: 'Danish holidays', day: k, endDay: k, s: 0, e: 24, allDay: true, rec: 'none', hol: true }));
+}
+function holOn(d) {
+  if (!S.holidays) return [];
+  const k = iso(d);
+  return holidays(d.getFullYear()).filter(h => h.day == k);
+}
+function toggleTkHide(t) { tkHide.has(t) ? tkHide.delete(t) : tkHide.add(t); render(); }
+function locSug() {
+  const raw = $('#fl').value.trim(), q = raw.toLowerCase(), box = $('#lsug');
+  clearTimeout(locT);
+  if (!q) { box.innerHTML = ''; return; }
+  const local = () => [...new Set([...events.map(e => e.loc).filter(Boolean), ...places()])]
+    .filter(p => p.toLowerCase().includes(q) && p.toLowerCase() != q).slice(0, 4);
+  const show = (r, hint) => {
+    box.innerHTML = r.map(p => `<button class="sug" data-v="${esc(p)}" onclick="F.loc=this.dataset.v;$('#fl').value=F.loc;$('#lsug').innerHTML=''">📍 ${esc(p)}</button>`).join('') +
+      (hint ? `<div class="sub" style="padding:4px 8px">${hint}</div>` : '');
+  };
+  show(local());
+  const key = S.placesKey || (GOOGLE_PLACES_API_KEY.indexOf('YOUR_') === 0 ? '' : GOOGLE_PLACES_API_KEY);
+  if (!key || !navigator.onLine) return;
+  locT = setTimeout(async () => {
+    try {
+      if (locCtl) locCtl.abort();
+      locCtl = new AbortController();
+      F.pst = F.pst || (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
+      const r = await fetch('https://places.googleapis.com/v1/places:autocomplete', {
+        method: 'POST',
+        signal: locCtl.signal,
+        headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key },
+        body: JSON.stringify({ input: raw, sessionToken: F.pst, languageCode: PLACES_LANGUAGE })
+      });
+      if (!r.ok) throw new Error('Places ' + r.status);
+      const j = await r.json(), el = $('#fl');
+      if (el && el.value.trim() == raw) {
+        show([...(j.suggestions || []).map(x => x.placePrediction && x.placePrediction.text && x.placePrediction.text.text).filter(Boolean), ...local()].slice(0, 6));
+      }
+    } catch (e) {
+      if (e.name != 'AbortError') show(local(), 'Place suggestions unavailable – you can type the location manually.');
+    }
+  }, 250);
+}
+
+/* ================== FIND TIME PARSER ================== */
+const FD = { mandag: 1, tirsdag: 2, onsdag: 3, torsdag: 4, fredag: 5, 'lørdag': 6, 'søndag': 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6, sunday: 0 };
+const FM = { januar: 0, jan: 0, january: 0, februar: 1, feb: 1, february: 1, marts: 2, mar: 2, march: 2, april: 3, apr: 3, maj: 4, may: 4, juni: 5, jun: 5, june: 5, juli: 6, jul: 6, july: 6, august: 7, aug: 7, september: 8, sep: 8, sept: 8, oktober: 9, okt: 9, oct: 9, october: 9, november: 10, nov: 10, december: 11, dec: 11 };
+
+function parseFind(q) {
+  let s = ' ' + q.toLowerCase().replace(/[,;!?]/g, ' ') + ' ', notes = [], from = null, to = null, days = null, win = null, len = 30, m;
+  const td = TODAY, nx = n => iso(add(td, n)), W = '(?<![a-zæøå])', X = '(?![a-zæøå])', cut = r => { s = s.replace(r, ' '); };
+
+  if (m = s.match(/(?:mellem|between)\s*(?:kl\.?\s*)?(\d{1,2})(?::\d{2})?\s*(?:og|and|-|to)\s*(?:kl\.?\s*)?(\d{1,2})/)) { win = [+m[1], +m[2]]; cut(m[0]); }
+  if (m = s.match(/(?:efter|after)\s*(?:kl\.?\s*)?(\d{1,2})(?::\d{2})?\s*(am|pm)?/)) { let h = +m[1]; if (m[2] == 'pm' && h < 12) h += 12; win = [h, 24]; cut(m[0]); }
+  if (m = s.match(/(?:før|before)\s*(?:kl\.?\s*)?(\d{1,2})(?::\d{2})?\s*(am|pm)?/)) { let h = +m[1]; if (m[2] == 'pm' && h < 12) h += 12; win = [win ? win[0] : 6, h]; cut(m[0]); }
+  if (m = s.match(/(\d+(?:[.,]\d+)?)\s*(timer|time|hours?|hrs?|min(?:utter|utes?)?)(?![a-zæøå])/)) {
+    const v = +m[1].replace(',', '.');
+    len = /^min/.test(m[2]) ? v : v * 60;
+    cut(m[0]);
+  }
+  if (new RegExp(W + '(i\\s+overmorgen|day after tomorrow)' + X).test(s)) { from = to = nx(2); cut(/i\s+overmorgen|day after tomorrow/); }
+  else if (new RegExp(W + '(i\\s*morgen|tomorrow)' + X).test(s)) { from = to = nx(1); cut(/i\s*morgen|tomorrow/); }
+  else if (/(i\s+dag|today)(?![a-zæøå])/.test(s)) { from = to = nx(0); cut(/i\s+dag|today/); }
+  else if (/(i\s+aften|tonight)(?![a-zæøå])/.test(s)) { from = to = nx(0); if (!win) win = [17, 23]; cut(/i\s+aften|tonight/); }
+
+  const mon = add(td, -((td.getDay() + 6) % 7));
+  if (!from) {
+    if (/(næste|naeste|next)\s+(uge|week)/.test(s)) { from = iso(add(mon, 7)); to = iso(add(mon, 13)); cut(/(næste|naeste|next)\s+(uge|week)/); }
+    else if (/(denne|this)\s+(uge|week)/.test(s)) { from = nx(0); to = iso(add(mon, 6)); cut(/(denne|this)\s+(uge|week)/); }
+    else if (/(næste|naeste|next)\s+(måned|maaned|month)/.test(s)) { from = iso(new Date(td.getFullYear(), td.getMonth() + 1, 1)); to = iso(new Date(td.getFullYear(), td.getMonth() + 2, 0)); cut(/(næste|naeste|next)\s+(måned|maaned|month)/); }
+    else if (/(denne|this)\s+(måned|maaned|month)/.test(s)) { from = nx(0); to = iso(new Date(td.getFullYear(), td.getMonth() + 1, 0)); cut(/(denne|this)\s+(måned|maaned|month)/); }
+    else if (/weekend/.test(s)) {
+      const sat = td.getDay() == 0 ? add(td, -1) : add(td, (6 - td.getDay()) % 7);
+      from = iso(td.getDay() == 0 || td.getDay() == 6 ? td : sat);
+      to = iso(add(sat, 1));
+      cut(/i\s+weekenden|this weekend|weekend(en)?/);
+    } else if (m = s.match(/(\d{4})-(\d{2})-(\d{2})/)) {
+      from = to = m[0];
+      cut(m[0]);
+    } else if ((m = s.match(new RegExp('(\\d{1,2})\\.?\\s*(?:of\\s+)?(' + Object.keys(FM).join('|') + ')' + X))) || (m = s.match(new RegExp(W + '(' + Object.keys(FM).join('|') + ')\\s+(\\d{1,2})(?:st|nd|rd|th)?' + X)))) {
+      const dayN = +(/^\d/.test(m[1]) ? m[1] : m[2]), mo = FM[/^\d/.test(m[1]) ? m[2] : m[1]];
+      let d = new Date(td.getFullYear(), mo, dayN);
+      if (d < td) d = new Date(td.getFullYear() + 1, mo, dayN);
+      from = to = iso(d);
+      cut(m[0]);
+    } else if (m = s.match(/(?<![\d:])(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?(?![\d:])/)) {
+      let y = m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : td.getFullYear();
+      let d = new Date(y, +m[2] - 1, +m[1]);
+      if (!m[3] && d < td) d = new Date(y + 1, +m[2] - 1, +m[1]);
+      from = to = iso(d);
+      cut(m[0]);
+    } else {
+      const re = new RegExp('(?:(næste|naeste|next)\\s+)?' + W + '(' + Object.keys(FD).join('|') + ')' + X);
+      if (m = s.match(re)) {
+        const wd = FD[m[2]];
+        let d;
+        if (m[1]) {
+          d = add(mon, 7 + (wd + 6) % 7);
+          notes.push('"next ' + m[2] + '" can mean the coming one or the one next week – interpreted as next week\'s.');
+        } else {
+          d = new Date(td);
+          while (d.getDay() != wd) d = add(d, 1);
+        }
+        from = to = iso(d);
+        cut(m[0]);
+      }
+    }
+  }
+  if (/(hverdage|weekdays?)(?![a-zæøå])/.test(s)) days = [1, 2, 3, 4, 5];
+  if (!win) {
+    if (/(eftermiddag|afternoon)/.test(s)) win = [12, 17];
+    else if (/formiddag/.test(s)) win = [9, 12];
+    else if (/(morgen|morning)/.test(s)) win = [6, 12];
+    else if (/(aften|evening)/.test(s)) win = [17, 23];
+    else if (/(middag|frokost|lunch)/.test(s)) win = [11, 14];
+    else if (/(arbejdstid|work(ing)? hours|office hours)/.test(s)) win = [8, 17];
+  }
+  if (!from) { from = nx(0); to = nx(14); notes.push('No date recognised – showing the next 14 days.'); }
+  if (!win) { win = [7, 22]; if (!notes.length && !/\d/.test(q)) notes.push('No time of day given – using 07:00–22:00.'); }
+  const lab = (from == to ? dl(from) : dl(from) + ' – ' + dl(to)) + ' · ' + fmt(win[0]) + '–' + fmt(win[1]);
+  return { from, to, days, win, len, notes, label: lab };
+}
+function freeSlots(f) {
+  const out = [], now = new Date(), nh = now.getHours() + now.getMinutes() / 60;
+  for (let d = P(f.from), n = 0; iso(d) <= f.to && n < 62; d = add(d, 1), n++) {
+    if (d < TODAY) continue;
+    if (f.days && !f.days.includes(d.getDay())) continue;
+    const k = iso(d);
+    let a = f.win[0];
+    if (k == iso(TODAY)) a = Math.max(a, Math.ceil(nh * 4) / 4);
+    const iv = evOn(d).map(e => evSpan(e, k))
+      .filter(e => !evFindOff(e) && !e.allDay && e.s < f.win[1] && e.e > a)
+      .map(e => [Math.max(e.s, a), Math.min(e.e, f.win[1])])
+      .sort((x, y) => x[0] - y[0]);
+    let c = a;
+    const sl = [];
+    iv.forEach(([x, y]) => {
+      if (x - c >= f.len / 60) sl.push([c, x]);
+      c = Math.max(c, y);
+    });
+    if (f.win[1] - c >= f.len / 60) sl.push([c, f.win[1]]);
+    if (sl.length) out.push({ k, sl });
+  }
+  return out;
+}
+function findAdv() {
+  sheet(`<h2>Find time</h2><input id="fq" placeholder="e.g. find tid i morgen · find time next Friday afternoon" onkeydown="if(event.key=='Enter')findGo()"><button class="btn" onclick="findGo()">Search</button><div class="sub" style="margin:10px 0">Danish or English. Or pick a ready-made search:</div>${PRE.map((p, i) => `<button class="chip" style="display:block;width:100%;text-align:left;padding:12px 14px;margin-bottom:8px;border-radius:14px" onclick="applyPreset(${i})"><b>${p.n}</b><div class="sub">${p.d} · ${fmt(p.win[0])}–${fmt(p.win[1])}</div></button>`).join('')}${filtObj ? '<button class="chip" onclick="applyPreset(-1)">Clear highlight</button>' : ''}`);
+}
+function findGo() {
+  const q = $('#fq').value.trim();
+  if (!q) return;
+  const f = findLast = parseFind(q), sl = freeSlots(f);
+  sheet(`<h2>Find time</h2><input id="fq" value="${esc(q)}" onkeydown="if(event.key=='Enter')findGo()"><button class="btn" onclick="findGo()">Search again</button><div class="sub" style="margin:10px 0"><b>Understood as:</b> ${esc(f.label)}${f.days ? ' · weekdays only' : ''} · at least ${f.len >= 60 ? (f.len / 60) + ' h' : f.len + ' min'}${f.notes.map(n => '<br>⚠️ ' + esc(n)).join('')}</div>${sl.length ? sl.slice(0, 10).map(x => `<div style="margin-bottom:6px"><b>${dl(x.k)}</b><br><span class="sub">${x.sl.map(([a, b]) => fmt(a) + '–' + fmt(b)).join(' · ')}</span></div>`).join('') + (sl.length > 10 ? `<div class="sub">+${sl.length - 10} more days</div>` : '') : '<div class="empty">No free time in that period.</div>'}<button class="btn" style="margin-top:10px" onclick="applyFind()">Highlight days in Month</button>`);
+}
+function applyFind() {
+  const f = findLast;
+  if (!f) return;
+  filtQ = f.label;
+  filtObj = { days: f.days || [0, 1, 2, 3, 4, 5, 6], win: f.win, busy: false, from: f.from, to: f.to };
+  cur = P(f.from);
+  close_();
+  view = 'month';
+  render();
+}
+
+/* ================== REPEAT TASK MOVE + EVENT DRAG ================== */
+let pendMove = null;
+const isRep = t => !!(t && t.rec && t.rec != 'none' && t.sid);
+function askRepeatMove(t, nd, nt, sn) {
+  pendMove = { id: t.id, nd, nt, sn };
+  sheet(`<h2>Move repeating task</h2><div class="sub" style="margin-bottom:12px">${esc(t.t)} → ${dl(nd)}${nt != null ? ' at ' + fmt(nt) : ''}<br>Change only this occurrence, or this and all following?</div><button class="btn alt" style="margin-bottom:8px" onclick="applyRepeatMove(0)">Only this occurrence</button><button class="btn" style="margin-bottom:8px" onclick="applyRepeatMove(1)">This and all following</button><button class="chip" onclick="close_()">Cancel</button>`);
+}
+function applyRepeatMove(all) {
+  const m = pendMove;
+  pendMove = null;
+  const t = m && tasks.find(x => x.id == m.id);
+  if (!t) { close_(); render(); return; }
+  if (all) {
+    t.stime = null;
+    if (m.nd != t.date) t.occ = m.nd;
+  } else if (m.nt != t.time && t.stime == null) {
+    t.stime = t.time;
+  }
+  planTask(t, m.nd, m.nt, t.blk);
+  close_();
+  render();
+  synced(all ? 'Moved this and following' : 'Moved this occurrence only', undoTo(m.sn));
+}
+function askRepeatEventDrag(e, ns, ne, sn) {
+  window._pendDrag = { id: e.id, ns, ne, sn };
+  sheet(`<h2>Move repeating event</h2>
+    <div class="sd" style="margin:-2px 0 12px">${esc(e.t)} → ${fmt(ns)}–${fmt(ne)}</div>
+    <button class="btn alt delopt" onclick="applyRepeatEventDrag('this')"><b>Only this event</b><span>Change only this occurrence</span></button>
+    <button class="btn alt delopt" onclick="applyRepeatEventDrag('following')"><b>This and following events</b><span>The series is split here</span></button>
+    <button class="btn alt delopt" onclick="applyRepeatEventDrag('all')"><b>All events in the series</b><span>The whole series is updated</span></button>
+    <button class="chip" onclick="window._pendDrag=null;close_()">Cancel</button>`);
+}
+async function applyRepeatEventDrag(mode) {
+  const p = window._pendDrag;
+  window._pendDrag = null;
+  if (!p) return;
+  const e = events.find(x => x.id == p.id);
+  if (!e) { close_(); render(); return; }
+  e.s = p.ns;
+  e.e = p.ne;
+  await updateCalendarEvent(e, mode);
+  close_();
+  synced('Rescheduled to ' + fmt(p.ns) + ' (' + mode + ')', undoTo(p.sn));
+  render();
+}
+
+/* ================== SHEET / DETAIL ================== */
+function sheet(h) {
+  $('#panel').innerHTML = '<div class="grab" aria-label="Drag down to close"><i></i></div><button class="xbtn" onclick="closeX()" aria-label="Close">✕</button>' + h;
+  $('#sheet').classList.add('open');
+}
+const isOpen = () => $('#sheet').classList.contains('open');
+function close_() {
+  if (pendMove) { pendMove = null; setTimeout(render, 0); }
+  if (D.kind == 'note') {
+    const ta = $('#nedit'), n = notes.find(x => x.id == D.id);
+    if (ta && n && ta.value.trim() && ta.value.trim() != n.t) {
+      n.t = ta.value.trim();
+      persist();
+    }
+  }
+  $('#sheet').classList.remove('open');
+  D = {};
+  if (view == 'notes') render();
+}
+$('#sheet').onclick = e => { if (e.target.id == 'sheet') close_(); };
+
+function detail(kind, did, od) {
+  if (dragJust) return;
+  if (did < 0) {
+    if (kind == 'task' && vmap[did]) vDetail(vmap[did].bid, vmap[did].date);
+    return;
+  }
+  curOcc = od || null;
+  D = { kind, id: did };
+  sheet(detHtml());
+}
+function detHtml() {
+  if (D.kind == 'event') {
+    const e = events.find(x => x.id == D.id);
+    if (!e) return '';
+    const sl = blkT(e).map(({ t, s }) => `<div class="task" style="--c:${col(t.tag)}"><button class="st" style="--c:${col(t.tag)}" onclick="setP(${t.id},(${t.p}+1)%3)">${SY[t.p]}</button><div class="t ${t.p == 2 ? 'done' : ''}"><b>${ic(t.icon)} ${esc(t.t)}</b><div class="m">${fmt(s)} · ${PN[t.p]}</div></div></div>`).join('');
+    return `<div class="sub"><span class="dot" style="background:${ec(e)}"></span>${calsOf(e).map(esc).join(' + ')} ${calsOf(e).length > 1 ? 'calendars' : 'calendar'}</div><h2>${esc(e.t)}</h2><div style="margin-bottom:12px">${dl(e.day)}${isMulti(e) ? ' – ' + dl(e.endDay) + ' · ' + (Math.round((P(e.endDay) - P(e.day)) / 864e5) + 1) + ' days' : ''} · ${e.allDay ? 'All day' : fmt(e.s) + '–' + fmt(e.e)}${e.rec != 'none' ? '<br>Repeats ' + e.rec : ''}${e.loc ? '<br>📍 ' + esc(e.loc) : ''}${e.desc ? '<div class="sub" style="margin-top:6px;white-space:pre-wrap">' + esc(e.desc) + '</div>' : ''}</div>${sl ? `<b>Tasks in this event</b><div style="margin:8px 0 12px">${sl}</div>` : ''}<button class="btn" onclick="openForm('event',${e.id})">Edit event</button>`;
+  }
+  const t = tasks.find(x => x.id == D.id);
+  if (!t) return '';
+  const b = t.blk && events.find(x => x.id == t.blk);
+  return `<div class="sub"><span class="dot" style="background:${col(t.tag)}"></span>${tl(t.tag)} list</div><h2>${ic(t.icon)} ${esc(t.t)}</h2>${bdg(t) ? '<div style="margin:-4px 0 8px">' + bdg(t) + '</div>' : ''}${t.desc ? '<div style="white-space:pre-wrap;margin:0 0 10px">' + esc(t.desc) + '</div>' : ''}
+<div class="row">${[0, 1, 2].map(i => `<button class="chip ${t.p == i ? 'on' : ''}" onclick="setP(${t.id},${i})">${SY[i]} ${PN[i]}</button>`).join('')}</div>
+<div class="row">${[['now', 'Now'], ['today', 'Today'], ['tmrw', 'Tomorrow']].map(([m, l]) => `<button class="chip" onclick="reschedule(${t.id},'${m}')">${l}</button>`).join('')}</div>
+<div style="margin-bottom:12px">${t.date ? 'Planned ' + dl(t.date) + (t.time != null ? ' at ' + fmt(t.time) : b ? '' : ' (no set time)') : 'Not planned yet'}${t.due ? '<br>Deadline ' + dl(t.due) : ''}${t.hist && t.hist.length ? '<div class="sd" style="margin-top:6px">' + t.hist.map(esc).join('<br>') + '</div>' : ''}${b ? '<br>In event: ' + esc(b.t) + ' ' + fmt(b.s) + '–' + fmt(b.e) : ''}${t.rec && t.rec != 'none' ? '<br>Repeats ' + t.rec : ''}</div>
+${t.rec && t.rec != 'none' && t.p < 2 ? `<button class="btn alt" style="margin-bottom:8px" onclick="skipOccBtn(${t.id})">Skip this occurrence</button>` : ''}${!(t.rec && t.rec != 'none') ? `<button class="btn alt" style="margin-bottom:8px" onclick="taskToNote(${t.id})">Make note</button>` : ''}<button class="btn" onclick="openForm('task',${t.id})">Edit task</button>`;
+}
+
+/* ================== FORM + SAVE ================== */
+const g = i => $('#' + i)?.value;
+function snap() {
+  F.t = g('ft') ?? F.t;
+  F.d = g('fd') ?? F.d;
+  F.s = g('fs') ?? F.s;
+  F.e = g('fe') ?? F.e;
+  F.nt = g('fnt') ?? F.nt;
+  F.rec = g('fr') ?? F.rec;
+  F.loc = g('fl') ?? F.loc;
+  F.due = g('fdue') ?? F.due;
+  F.desc = g('fdsc') ?? F.desc;
+  F.rem = g('frem') ?? F.rem;
+  F.ed = g('fed') ?? F.ed;
+}
+function redraw() { sheet(formHtml()); }
+function xcRow() {
+  const o = F.id && events.find(x => x.id == F.id);
+  if (F.rec != 'none' || (o && isRecEv(o))) return '';
+  F.xc = (F.xc || []).filter(c => c != F.cal);
+  const opts = calActive().filter(c => c != F.cal);
+  if (!opts.length) return '';
+  return `<div class="sub">Also in</div><div class="row">${opts.map(c => `<button class="chip ${F.xc.includes(c) ? 'on' : ''}" data-val="${esc(c)}" onclick="snap();toggleXc(this.dataset.val);redraw()"><span class="dot" style="background:${CAL[c]}"></span>${esc(tl(c))}</button>`).join('')}</div>`;
+}
+function toggleXc(c) { F.xc = F.xc.includes(c) ? F.xc.filter(x => x != c) : [...F.xc, c]; }
+
+function openForm(kind, fid, pre, at, fromNote) {
+  const arr = kind == 'task' ? tasks : events;
+  const it = fid ? arr.find(x => x.id == fid) : null;
+  const ev = kind == 'event';
+  let t = it ? it.t : pre || '';
+  let tag = it?.tag || (kind == 'note' ? defNoteTag() : 'Uncategorized');
+  let nt = '';
+  const m = !it && t.match(/#(\w+)/);
+  if (m) {
+    tag = m[1][0].toUpperCase() + m[1].slice(1);
+    t = t.replace(m[0], '').trim();
+  }
+  if ((kind == 'task' && !L[tag]) || (kind == 'note' && !nTags().includes(tag))) {
+    nt = tag;
+    tag = kind == 'note' ? defNoteTag() : 'Uncategorized';
+  }
+  const baseDay = view == 'today' ? iso(cur) : iso(TODAY);
+  F = {
+    kind, id: fid, from: fromNote || null, allDay: !!it?.allDay, t, tag, nt,
+    icon: it?.icon || '', p: it?.p || 0, cal: it?.cal || calActive()[0], xc: [...(it?.xc || [])],
+    loc: it?.loc || '', due: it?.due || '', desc: it?.desc || '',
+    newTasks: [], tasks: ev && it ? tasks.filter(x => x.blk == it.id).map(x => x.id) : [],
+    d: ev ? (it?.day || baseDay) : (it?.date || ''),
+    s: ev ? (it ? t24(it.s) : '10:00') : (it?.time != null ? t24(it.time) : ''),
+    e: it && ev ? t24(it.e) : '11:00',
+    rec: it?.rec || 'none',
+    rem: kind == 'event' ? (it && it.rem !== undefined ? (it.rem === null ? '' : String(it.rem)) : 'd') : (it && it.rem != null ? String(it.rem) : '')
+  };
+  if (at) {
+    F.d = at.d || baseDay;
+    F.s = t24(at.s);
+    if (ev) F.e = t24(at.e != null ? at.e : Math.min(at.s + 1, 23.75));
+  }
+  if (ev) F.ed = (it && !at && it.endDay && it.endDay > it.day) ? it.endDay : F.d;
+  redraw();
+}
+
+function formHtml() {
+  const k = F.kind, ed = !!F.id, ttl = { task: 'What needs doing?', event: 'Event title', note: 'Write your note…' }[k];
+  const chips = (o, curVal, fn, c) => o.map(x => `<button class="chip ${curVal == x ? 'on' : ''}" data-val="${esc(x)}" onclick="snap();${fn}=this.dataset.val;redraw()"><span class="dot" style="background:${c(x)}"></span>${esc(tl(x))}</button>`).join('');
+  const rep = ruleUi();
+  const REM = [['', 'Ingen'], ['0', 'Ved start (0 min)'], ['5', '5 min før'], ['15', '15 min før'], ['30', '30 min før'], ['60', '1 time før'], ['1440', '1 dag før']];
+  let remOpts = k == 'event' ? [['d', 'Standard (Google)'], ...REM] : REM;
+  if (!remOpts.some(r => r[0] == String(F.rem))) remOpts = [...remOpts, [String(F.rem), F.rem + ' min før']];
+  const remSel = `<div class="sub">Påmindelse</div><select id="frem">${remOpts.map(([v, l]) => `<option value="${v}" ${String(F.rem) == v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+
+  let body;
+  if (k == 'event') {
+    body = `<div class="sub">Calendar</div><div class="row">${chips(calActive(), F.cal, 'F.cal', x => CAL[x])}</div>${xcRow()}
+<div class="row"><button class="chip ${F.allDay ? 'on' : ''}" onclick="snap();F.allDay=!F.allDay;redraw()">All day</button></div><div class="sub">Start date</div><input id="fd" type="date" value="${F.d}" onchange="startDayChg()"><div class="sub">End date</div><input id="fed" type="date" value="${F.ed || F.d}" min="${F.d}" onchange="endDayChg()">${F.allDay ? '' : `<div class="row"><input id="fs" type="time" value="${F.s}" onchange="startChg()" style="flex:1;margin:0"><input id="fe" type="time" value="${F.e}" style="flex:1;margin:0"></div>`}${rep}
+${remSel}<input id="fl" placeholder="Location" value="${esc(F.loc)}" oninput="locSug()" autocomplete="off"><div id="lsug"></div><textarea id="fdsc" placeholder="Description" style="min-height:70px">${esc(F.desc)}</textarea>
+${F.allDay ? '' : `<div class="sub">Tasks in this event</div><div class="tray" style="margin-bottom:8px">${(F.newTasks || []).map((n, i) => `<span class="tchip" style="--c:${col(n.tag)}"><b class="sy">${SY[0]}</b> ${esc(n.t)} <span class="sub">new</span> <button onclick="snap();F.newTasks.splice(${i},1);redraw()" aria-label="Remove">✕</button></span>`).join('')}${F.tasks.map(i => { const t = tasks.find(x => x.id == i); return t ? `<span class="tchip" style="--c:${col(t.tag)}"><b class="sy">${SY[t.p]}</b> ${esc(t.t)} <button onclick="snap();F.tasks=F.tasks.filter(x=>x!=${i});redraw()" aria-label="Remove">✕</button></span>` : ''; }).join('') || ((F.newTasks || []).length ? '' : '<span class="sub">None yet</span>')}</div><div class="row" style="margin-bottom:8px"><input id="fnewt" placeholder="New task for this event…" onkeydown="if(event.key=='Enter'){event.preventDefault();addNewTask()}"><select id="fnewtag" style="max-width:40%">${Object.keys(L).map(k => `<option value="${esc(k)}" ${(F.ntag || (filt != 'All' ? filt : Object.keys(L)[0])) == k ? 'selected' : ''}>${esc(tl(k))}</option>`).join('')}</select><button class="chip" onclick="addNewTask()">＋ Add</button></div><button class="chip" style="margin-bottom:10px" onclick="startPick()">+ Add tasks</button>`}`;
+  } else if (k == 'task') {
+    body = `<div class="row">${[0, 1, 2].map(i => `<button class="chip ${F.p == i ? 'on' : ''}" onclick="snap();F.p=${i};redraw()">${SY[i]} ${PN[i]}</button>`).join('')}</div>
+<div class="row">${ICONS.map(i => `<button class="ic ${F.icon == i ? 'on' : ''}" onclick="snap();F.icon=F.icon=='${i}'?'':'${i}';redraw()">${ic(i)}</button>`).join('')}</div>
+<div class="sub">Plan for a day (optional)</div><div class="row"><input id="fd" type="date" value="${F.d}" style="flex:1;margin:0"><input id="fs" type="time" value="${F.s}" style="flex:1;margin:0"><button class="chip" onclick="snap();F.d='';F.s='';redraw()">Clear</button></div>${rep}
+<div class="sub">Note</div><textarea id="fdsc" placeholder="Note (optional)" style="min-height:70px">${esc(F.desc)}</textarea>
+<div class="sub">Deadline (optional)</div><input id="fdue" type="date" value="${F.due || ''}">
+<div class="sub">Tag (Google Tasks list)</div><div class="row">${chips(Object.keys(L), F.tag, 'F.tag', col)}</div><input id="fnt" placeholder="…or a new tag (creates a Google list)" value="${esc(F.nt)}">`;
+  } else {
+    body = `<div class="sub">Tag</div><div class="row">${chips(nTags(), F.tag, 'F.tag', () => '#6B7587')}</div><input id="fnt" placeholder="…or a new tag" value="${esc(F.nt)}">`;
+  }
+  return `<h2>${ed ? 'Edit' : 'New'} ${k}</h2>${k == 'note' ? `<textarea id="ft" maxlength="1000" placeholder="${ttl}" oninput="$('#ncnt2').textContent=this.value.length+'/1000'">${esc(F.t)}</textarea><div class="sub" id="ncnt2" style="text-align:right">${F.t.length}/1000</div>` : `<input id="ft" placeholder="${ttl}" value="${esc(F.t)}">`}${body}<button class="btn" onclick="save()">${ed ? 'Save changes' : 'Add ' + k}</button>${ed ? '<button class="btn alt" style="margin-top:8px;width:100%;color:#E5484D" onclick="del()">Delete</button>' : ''}`;
+}
+
+let pendEvEdit = null;
+function save() {
+  const sn0 = snapState();
+  snap();
+  const t = F.t.trim(), k = F.kind;
+  if (!t) return toast('Add some text');
+  let tag = F.tag, msg = '';
+  const nt = (F.nt || '').trim();
+
+  if (k == 'task' && nt && !L[nt] && !F.okNew) {
+    sheet(`<h2>Create new category?</h2><div class="sd" style="margin-bottom:14px">“${esc(nt)}” does not exist yet. Adding this task also creates a new list “${esc(nt)}” in Google Tasks.</div><div class="row"><button class="btn alt" onclick="redraw()">Cancel</button><button class="btn" style="flex:1;width:auto" onclick="F.okNew=true;save()">Create and add</button></div>`);
+    return;
+  }
+  if (nt) {
+    tag = nt;
+    if (k == 'task' && !L[nt]) {
+      L[nt] = PAL[Object.keys(L).length % 4];
+      createTaskList(nt);
+      msg = ' · new list “' + nt + '” created';
+    }
+  }
+
+  if (k == 'task') {
+    const o = F.id && tasks.find(x => x.id == F.id);
+    const d = F.d || (F.rec != 'none' ? iso(TODAY) : null);
+    const tm = d && F.s ? hh(F.s) : null;
+    if (o) {
+      const was0 = o.p;
+      logMove(o, d, tm);
+      if (o.blk && o.date != d) o.blk = null;
+      Object.assign(o, { t, tag, icon: F.icon, p: F.p, date: d, time: tm, rec: F.rec, due: F.due || null, desc: F.desc.trim() });
+      if (o.rec != 'none') { o.sid = o.sid || newSid(); o.occ = o.occ || o.date; }
+      if (o.p == 2 && was0 != 2) o.doneAt = Date.now();
+      if (o.p == 2 && was0 != 2 && o.rec != 'none') spawnNext(o);
+      updateTask(o);
+    } else {
+      const nw = {
+        id: id++, t, tag, icon: F.icon, p: F.p, date: d, time: tm, blk: null, rec: F.rec,
+        sid: F.rec != 'none' ? newSid() : null, occ: F.rec != 'none' ? d : null,
+        due: F.due || null, desc: F.desc.trim()
+      };
+      tasks.unshift(nw);
+      createTask(nw);
+    }
+  } else if (k == 'event') {
+    const ad = F.allDay, s = ad ? 0 : hh(F.s), e = ad ? 24 : hh(F.e);
+    const ed = F.ed && F.ed > F.d ? F.ed : F.d;
+    if (F.ed && F.d && F.ed < F.d) return toast('End date cannot be before the start date');
+    if (ed > F.d && F.rec && F.rec != 'none') return toast('Multi-day events cannot repeat');
+    if ((!ad && ed == F.d && !(e > s)) || !F.d) return toast('Check date and times');
+
+    const v = {
+      t, cal: F.cal, xc: F.rec == 'none' ? (F.xc || []).filter(c => c != F.cal) : [], day: F.d, endDay: ed, s, e, allDay: ad, rec: F.rec,
+      loc: F.loc.trim(), desc: F.desc.trim(),
+      rem: F.rem == 'd' ? undefined : (F.rem === '' ? null : +F.rem)
+    };
+    const o = F.id && events.find(x => x.id == F.id);
+    let ev = o, evP = null;
+
+    if (o) {
+      if (isRecEv(o)) {
+        pendEvEdit = { id: o.id, v, sn: sn0, F_tasks: [...(F.tasks || [])], F_newTasks: [...(F.newTasks || [])] };
+        const pt = ($('#fnewt') || {}).value;
+        if (pt && pt.trim()) pendEvEdit.F_newTasks.push({ t: pt.trim(), tag: ($('#fnewtag') || {}).value || Object.keys(L)[0] });
+        sheet(`<h2>Edit repeating event</h2>
+          <div class="sd" style="margin:-2px 0 12px">${esc(o.t)}</div>
+          <button class="btn alt delopt" onclick="applyEventEdit('this')"><b>Only this event</b><span>Change only this occurrence</span></button>
+          <button class="btn alt delopt" onclick="applyEventEdit('following')"><b>This and following events</b><span>The series is split here</span></button>
+          <button class="btn alt delopt" onclick="applyEventEdit('all')"><b>All events in the series</b><span>The whole series is updated</span></button>
+          <button class="chip" onclick="pendEvEdit=null;close_()">Cancel</button>`);
+        return;
+      }
+      Object.assign(o, v);
+      evP = updateCalendarEvent(o);
+    } else {
+      ev = { id: id++, ...v };
+      events.push(ev);
+      evP = createCalendarEvent(ev);
+    }
+
+    if (!ad) {
+      const pt = ($('#fnewt') || {}).value;
+      if (pt && pt.trim()) (F.newTasks = F.newTasks || []).push({ t: pt.trim(), tag: ($('#fnewtag') || {}).value || Object.keys(L)[0] });
+    }
+    const fresh = ad ? [] : (F.newTasks || []).filter(n => n.tag).map(n => ({
+      id: id++, t: n.t, tag: n.tag, icon: '', p: 0, date: ev.day, time: null, blk: null, rec: 'none', sid: null, occ: null, due: null, desc: '', hist: []
+    }));
+    fresh.forEach(x => tasks.unshift(x));
+    assignTasksToEvent(ev, ad ? [] : [...F.tasks, ...fresh.map(x => x.id)], evP, fresh);
+    if (evP) evP.catch(e => toast('Sync failed: ' + e.message));
+  } else {
+    addNotes(t, tag);
+  }
+
+  if (F.from) {
+    const fn = notes.find(n => n.id == F.from);
+    notes.forEach(n => { if (fn && n.parent == fn.id) n.parent = fn.parent || null; });
+    notes = notes.filter(n => n.id != F.from);
+  }
+  close_();
+  synced(
+    k == 'note'
+      ? (lastN > 1 ? lastN + ' notes created' : 'Note saved')
+      : 'Saved & synced to Google ' + (k == 'task' ? 'Tasks' : 'Calendar') + msg + (F.from ? ' · note removed' : ''),
+    undoTo(sn0)
+  );
+  render();
+}
+
+function syncLinkedTasksWithEvent(ev, mode, oldDay) {
+  const seriesIds = (mode === 'all' && ev.rid)
+    ? events.filter(x => x.rid === ev.rid && x.cal === ev.cal).map(x => x.id)
+    : [ev.id];
+  tasks.forEach(t => {
+    if (!seriesIds.includes(t.blk)) return;
+    if (mode === 'this') {
+      logMove(t, ev.day, null);
+      t.date = ev.day;
+      t.blk = ev.id;
+      if (t.occ === oldDay) t.occ = ev.day;
+    } else if (mode === 'all') {
+      if (oldDay && t.date) {
+        const deltaDays = Math.round((P(ev.day) - P(oldDay)) / 864e5);
+        if (deltaDays !== 0) {
+          const nd = iso(add(P(t.date), deltaDays));
+          logMove(t, nd, null);
+          t.date = nd;
+          if (t.occ) t.occ = iso(add(P(t.occ), deltaDays));
+        }
+      }
+      if (ev.rec && ev.rec !== 'none') {
+        t.rec = ev.rec;
+        if (!t.sid) { t.sid = newSid(); t.occ = t.occ || t.date; }
+      }
+    } else if (mode === 'following') {
+      if (!t.date || t.date >= ev.day) {
+        logMove(t, ev.day, null);
+        t.date = ev.day;
+        t.blk = ev.id;
+      }
+    }
+    updateTask(t);
+  });
+}
+
+async function applyEventEdit(mode) {
+  const p = pendEvEdit;
+  pendEvEdit = null;
+  if (!p) return;
+  const o = events.find(x => x.id == p.id);
+  if (!o) { close_(); render(); return; }
+  const prevDay = o.day;
+  Object.assign(o, p.v);
+  close_();
+  render();
+  try {
+    await updateCalendarEvent(o, mode);
+  } catch (e) {
+    toast('Save failed: ' + e.message);
+    return;
+  }
+  if (!p.v.allDay) {
+    const fresh = p.F_newTasks.filter(n => n.tag).map(n => ({
+      id: id++, t: n.t, tag: n.tag, icon: '', p: 0, date: o.day, time: null, blk: null, rec: 'none', sid: null, occ: null, due: null, desc: '', hist: []
+    }));
+    fresh.forEach(x => tasks.unshift(x));
+    assignTasksToEvent(o, [...p.F_tasks, ...fresh.map(x => x.id)], null, fresh);
+  }
+  syncLinkedTasksWithEvent(o, mode, prevDay);
+  synced('Saved (' + mode + ') & synced to Google Calendar', undoTo(p.sn));
+  render();
+}
+
+/* ================== DELETE ================== */
+let curOcc = null, pendingDel = [], delTimer = null;
+function commitDeletes() {
+  clearTimeout(delTimer);
+  const q = pendingDel;
+  pendingDel = [];
+  q.forEach(f => { try { f(); } catch (e) { console.error('delete failed', e); } });
+}
+function queueDelete(fns) {
+  pendingDel.push(...fns);
+  clearTimeout(delTimer);
+  delTimer = setTimeout(commitDeletes, 6500);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') commitDeletes(); });
+
+function del() {
+  const k = F.kind;
+  if (k == 'event') {
+    const e = events.find(x => x.id == F.id);
+    if (e && (e.rid || (e.rec && e.rec != 'none'))) return promptDelete(e, 'event');
+  }
+  if (k == 'task') {
+    const t = tasks.find(x => x.id == F.id);
+    if (t && t.rec && t.rec != 'none') return promptDelete(t, 'task');
+  }
+  removeItems(k, F.id, 'this');
+}
+function promptDelete(item, type) {
+  const ev = type == 'event';
+  const o = [
+    ['this', 'This instance', ev ? 'Removes only this occurrence' : 'Moves the task to its next date'],
+    ['following', 'This and following instances', ev ? 'The series ends before this one' : 'Deletes the task and all future repeats'],
+    ['all', 'All instances in the series', ev ? 'Removes the whole series' : 'Deletes the task']
+  ];
+  sheet(`<h2>Delete repeating ${ev ? 'event' : 'task'}</h2><div class="sd" style="margin:-2px 0 12px">${esc(item.t)}</div>${o.map(([m, l, h]) => `<button class="btn alt delopt" onclick="removeItems('${type}',${item.id},'${m}')"><b>${l}</b><span>${h}</span></button>`).join('')}`);
+}
+function removeItems(kind, i, mode) {
+  const sn = snapState(), fns = [], relink = [];
+  if (kind == 'task') {
+    const t = tasks.find(x => x.id == i);
+    if (!t) return;
+    if (mode == 'this' && t.rec && t.rec != 'none' && t.date) {
+      skipTo(t);
+      updateTask(t);
+      close_();
+      render();
+      toast('Moved to next occurrence (' + dl(t.date) + ')', () => {
+        undoTo(sn)();
+        const t0 = tasks.find(x => x.id == i);
+        if (t0) updateTask(t0);
+      });
+      return;
+    }
+    tasks = tasks.filter(x => x !== t);
+    fns.push(() => deleteTask(t));
+  } else {
+    const e = events.find(x => x.id == i);
+    if (!e) return;
+    let rem = [e], gone = [];
+    const od = e.rid ? e.day : (curOcc && evOn(P(curOcc)).includes(e) ? curOcc : e.day);
+    if (e.rid) {
+      const series = events.filter(x => x.rid == e.rid && x.cal == e.cal);
+      if (mode == 'this') fns.push(() => deleteCalendarEvent(e));
+      else if (mode == 'following') {
+        rem = series.filter(x => x.day > e.day || (x.day == e.day && x.s >= e.s));
+        fns.push(() => endCalendarSeries(e, e));
+      } else {
+        rem = series;
+        fns.push(() => deleteCalendarSeries(e));
+      }
+    } else if (e.rec && e.rec != 'none' && mode == 'this') {
+      rem = [];
+      e.ex = [...(e.ex || []), od];
+      fns.push(() => deleteCalendarInstance(e, od));
+      if (od == e.day) gone = [e.id];
+    } else if (e.rec && e.rec != 'none' && mode == 'following' && od > e.day) {
+      rem = [];
+      e.until = iso(add(P(od), -1));
+      fns.push(() => endCalendarSeries(e, { day: od, s: e.s, allDay: e.allDay, cal: e.cal }));
+    } else {
+      fns.push(() => deleteCalendarEvent(e));
+    }
+    gone = gone.concat(rem.map(x => x.id));
+    if (isRecEv(e)) {
+      const ids = e.rid ? events.filter(x => x.rid == e.rid && x.cal == e.cal).map(x => x.id) : [e.id], gone2 = new Set();
+      tasks.filter(t => ids.includes(t.blk)).forEach(t => {
+        const open = t.p < 2 && t.rec && t.rec != 'none' && t.sid;
+        if (mode == 'all') { gone2.add(t); return; }
+        if (mode == 'this') {
+          if (t.date == od) {
+            if (open && nextOcc(t) < '9999') {
+              skipTo(t);
+              const be = blkEvFor(t, t.date);
+              t.blk = be ? be.id : null;
+              relink.push(t.id);
+              updateTask(t);
+            } else {
+              gone2.add(t);
+            }
+          } else if (open && t.date < od && !(t.skip || []).includes(od)) {
+            t.skip = [...(t.skip || []), od];
+            relink.push(t.id);
+            updateTask(t);
+          }
+          return;
+        }
+        if (t.date && t.date >= od) { gone2.add(t); return; }
+        if (open) {
+          const u = parseRule(t.rec);
+          if (u) {
+            u.until = iso(add(P(od), -1));
+            t.rec = recBuild(u);
+            relink.push(t.id);
+            updateTask(t);
+          }
+        }
+      });
+      gone2.forEach(t => fns.push(() => deleteTask(t)));
+      tasks = tasks.filter(t => !gone2.has(t));
+    }
+    tasks.forEach(t => { if (gone.includes(t.blk)) { relink.push(t.id); t.blk = null; updateTask(t); } });
+    events = events.filter(x => !rem.includes(x));
+  }
+  close_();
+  render();
+  queueDelete(fns);
+  toast(DRY_RUN ? 'Deleted (dry run)' : 'Deleted', () => {
+    pendingDel = pendingDel.filter(f => !fns.includes(f));
+    undoTo(sn)();
+    relink.forEach(r => { const t = tasks.find(x => x.id == r); if (t) updateTask(t); });
+  });
+}
+
+/* ================== BUTTONS, VOICE & GESTURES ================== */
+function plusMenu() {
+  sheet(`<div class="opts">${[['event', 'Event', "openForm('event')"], ['task', 'Task', "openForm('task')"], ['note', 'Note', "openForm('note')"], ['find', 'Find time', 'findSheet()'], ['mic', 'Voice', 'voiceStart()']].map(([k, l, f]) => `<button class="opt" aria-label="${l}" title="${l}" onclick="${f}"><i class="oi">${ico(k)}</i></button>`).join('')}</div>`);
+  $('#panel').classList.add('plus-compact');
+}
+function ico(k) {
+  const p = {
+    event: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+    task: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    note: '<path d="M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19z"/>',
+    find: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'
+  }[k];
+  return `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+}
+function micIcon() {
+  return '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+}
+let voiceRec = null;
+function voiceStart() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return voiceType('Speech recognition is not supported here. Type what you want to add, or use your keyboard microphone.');
+  let got = false;
+  const r = new SR();
+  r.lang = 'en-US';
+  voiceRec = r;
+  sheet(`<h2>Listening…</h2><div style="text-align:center;padding:10px 0 4px"><div class="micpulse">${micIcon()}</div><div class="sub" style="margin-top:10px">Try: “Meeting with Anna tomorrow at 3 pm” or “Call plumber, tag Home”</div></div><button class="btn alt" style="width:100%;margin-top:16px" onclick="voiceCancel()">Cancel</button>`);
+  r.onresult = e => { got = true; voiceRec = null; voiceDone(e.results[0][0].transcript); };
+  r.onerror = () => { if (!voiceRec) return; voiceRec = null; voiceType('Microphone is not available here. Type what you want to add instead.'); };
+  r.onend = () => { if (!got && voiceRec) { voiceRec = null; close_(); } };
+  try { r.start(); } catch (e) { voiceRec = null; voiceType('Microphone is not available here. Type what you want to add instead.'); }
+}
+function voiceCancel() {
+  const r = voiceRec;
+  voiceRec = null;
+  if (r) try { r.abort(); } catch (e) {}
+  close_();
+}
+function voiceType(msg) {
+  sheet(`<h2>Add by voice or text</h2><div class="sub" style="margin-bottom:8px">${esc(msg)}</div><textarea id="vtxt" placeholder="e.g. Dentist tomorrow at 14:30" style="min-height:80px"></textarea><button class="btn" onclick="voiceDone($('#vtxt').value)">Add</button>`);
+}
+function voiceDone(text) {
+  text = (text || '').trim();
+  if (!text) return;
+  close_();
+  parseWithAI(text).then(applyParsed);
+}
+
+/* Sheet drag-handle */
+let _sheetY0 = null, _sheetDy = 0, _sheetMoved = false;
+$('#panel').addEventListener('touchstart', e => {
+  if (!isOpen() || !e.target.closest('.grab')) return;
+  _sheetY0 = e.touches[0].clientY;
+  _sheetDy = 0;
+  _sheetMoved = false;
+  $('#panel').style.transition = 'none';
+}, { passive: true });
+$('#panel').addEventListener('touchmove', e => {
+  if (_sheetY0 === null) return;
+  _sheetDy = Math.max(0, e.touches[0].clientY - _sheetY0);
+  if (_sheetDy > 4) _sheetMoved = true;
+  if (_sheetMoved) {
+    e.preventDefault();
+    $('#panel').style.transform = `translateY(${_sheetDy}px)`;
+    $('#sheet').style.background = `rgba(0,0,0,${0.44 * Math.max(0, 1 - _sheetDy / 260)})`;
+  }
+}, { passive: false });
+function _sheetEnd() {
+  if (_sheetY0 === null) return;
+  const p = $('#panel');
+  p.style.transition = 'transform .2s ease';
+  if (_sheetDy > 90) {
+    p.style.transform = 'translateY(100%)';
+    setTimeout(() => {
+      p.style.transform = '';
+      p.style.transition = '';
+      $('#sheet').style.background = '';
+      close_();
+    }, 180);
+  } else {
+    p.style.transform = '';
+    $('#sheet').style.background = '';
+    setTimeout(() => { p.style.transition = ''; }, 200);
+  }
+  _sheetY0 = null;
+  _sheetDy = 0;
+  _sheetMoved = false;
+}
+$('#panel').addEventListener('touchend', _sheetEnd, { passive: true });
+$('#panel').addEventListener('touchcancel', _sheetEnd, { passive: true });
+
+/* Timeline & Notes pointer drag + horizontal swipe */
+let dragT = null, dragY0 = 0;
+addEventListener('pointerdown', e => {
+  if (!e.isPrimary) return;
+  const nh = e.target.closest('.gh2');
+  if (nh && view == 'notes' && noteDragOn) { ndStart(nh, e.clientX, e.clientY); return; }
+  const el = e.target.closest('[data-dk]');
+  if (el && view == 'today' && !e.target.closest('.st')) dragStart(el, e.clientY);
+});
+addEventListener('pointermove', e => {
+  if (ndState) { if (e.cancelable) e.preventDefault(); ndMove(e.clientX, e.clientY); return; }
+  if (dragState) { if (e.cancelable) e.preventDefault(); dragMove(e.clientY); }
+  else if (dragT && Math.abs(e.clientY - dragY0) > 14) clearTimeout(dragT);
+}, { passive: false });
+addEventListener('touchmove', e => { if ((dragState || ndState) && e.cancelable) e.preventDefault(); }, { passive: false });
+addEventListener('contextmenu', e => { if (e.target.closest('[data-dk]')) e.preventDefault(); });
+addEventListener('pointerup', () => { ndEnd(); dragEnd(); });
+addEventListener('pointercancel', () => { ndEnd(); dragEnd(); });
+
+let swX = null, swY = null;
+$('#main').addEventListener('touchstart', e => {
+  if (dragState || ndState || isOpen() || !['today', 'week', 'month'].includes(view)) return;
+  swX = e.touches[0].clientX;
+  swY = e.touches[0].clientY;
+}, { passive: true });
+$('#main').addEventListener('touchend', e => {
+  if (swX === null || dragState || ndState || dragJust) { swX = null; return; }
+  const dx = e.changedTouches[0].clientX - swX, dy = e.changedTouches[0].clientY - swY;
+  swX = null;
+  if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.5) shift(dx < 0 ? 1 : -1);
+});
+
+$('#fab').onclick = plusMenu;
+document.addEventListener('click', e => {
+  if (noteTagMenuOpen && !e.target.closest('.cdd')) {
+    noteTagMenuOpen = false;
+    render();
+  }
+});
+
+/* ================== INIT ================== */
+loadState();
+render();
+startApp();
+
+/* ================== HEADER v2 ================== */
+function calDots() {
+  return calActive().map(c => `<button class="d ${calHide.has(c) ? 'off' : ''}" style="--k:${CAL[c]}" data-cal="${esc(c)}" onclick="dotTap(this.dataset.cal)" aria-label="${esc(c)}" aria-pressed="${!calHide.has(c)}"><i></i></button>`).join('');
+}
+function dotTap(c) { toggleCal(c); toast(c + (calHide.has(c) ? ' hidden' : ' shown')); }
+function calNav() {
+  const todayBtn = '<button class="chip on" onclick="cur=new Date(TODAY);render()">Today</button>';
+  let left;
+  if (view == 'today') left = iso(cur) == iso(TODAY) ? `<span class="mu">Week ${wn(cur)}</span>` : todayBtn;
+  else if (view == 'week') left = iso(wk(cur)) == iso(wk(TODAY)) ? '<span class="mu">This week</span>' : todayBtn;
+  else left = cur.getFullYear() == TODAY.getFullYear() && cur.getMonth() == TODAY.getMonth() ? '<span class="mu">This month</span>' : todayBtn;
+  return `<button class="nb" onclick="shift(-1)" aria-label="Previous">‹</button>${left}<button class="nb" onclick="shift(1)" aria-label="Next">›</button><span class="spacer"></span>${calDots()}<button class="d" onclick="visSheet()" aria-label="Choose calendars and task lists"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>`;
+}
+function visSheet() {
+  const row = (attr, on, fn, color, name) => `<label class="crow"><input type="checkbox" ${attr} ${on ? 'checked' : ''} onchange="${fn}"><span class="dot" style="background:${color}"></span>${name}</label>`;
+  sheet(`<h2>Show</h2><div class="sec"><div class="sh">Calendars</div><div class="calset">${calActive().map(c => row(`data-cal="${esc(c)}"`, !calHide.has(c), 'toggleCal(this.dataset.cal)', CAL[c], esc(c))).join('')}${row('', S.holidays, 'S.holidays=this.checked;render()', '#9AA3B2', 'Danish holidays')}</div></div><div class="sec"><div class="sh">Task lists</div><div class="calset">${Object.keys(L).map(t => row(`data-t="${esc(t)}"`, !tkHide.has(t), 'toggleTkHide(this.dataset.t)', col(t), esc(tl(t)))).join('')}</div></div>`);
+}
+function nextLine() {
+  if (iso(cur) != iso(TODAY)) return '';
+  const k = iso(TODAY), n = new Date(), nh = n.getHours() + n.getMinutes() / 60;
+  const ev = evVis(TODAY).map(e => evSpan(e, k)).filter(e => !e.allDay && e.e > nh).sort((a, b) => a.s - b.s);
+  let h = 'Nothing more today ✓';
+  if (ev.length) {
+    const e = ev[0], m = Math.round((e.s - nh) * 60);
+    h = e.s <= nh ? `<b>Now</b> ${esc(e.t)} <span class="mu">· until ${fmt(e.e)}</span>`
+      : `<b>Next</b> ${fmt(e.s)} ${esc(e.t)} <span class="mu">· in ${m >= 60 ? Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : '') : m + 'm'}</span>`;
+  }
+  return `<div class="r3">${h}</div>`;
+}
+function moreMenu() {
+  sheet(`<h2>Menu</h2><div class="sync" style="margin:4px 0 14px">${$('#syn').innerHTML}</div><div class="opts"><button class="opt" onclick="settingsSheet()"><i class="oi" style="font-size:26px">⚙︎</i><span>Settings</span></button></div>`);
+}
+let SQ = 'all';
+function searchSheet() {
+  sheet(`<h2>Search</h2><input id="sq" type="search" placeholder="Events, tasks and notes" oninput="searchRun(this.value)" autocomplete="off"><div class="row" id="sscope">${[['all', 'All'], ['up', 'Upcoming'], ['past', 'Past']].map(([k, l]) => `<button class="chip ${SQ == k ? 'on' : ''}" data-k="${k}" onclick="setScope('${k}')">${l}</button>`).join('')}</div><div id="sres"></div>`);
+  setTimeout(() => { const q = $('#sq'); if (q) q.focus(); }, 80);
+}
+function setScope(k) {
+  SQ = k;
+  document.querySelectorAll('#sscope .chip').forEach(c => c.classList.toggle('on', c.dataset.k == k));
+  searchRun($('#sq').value);
+}
+function searchRun(q) {
+  q = q.trim().toLowerCase();
+  const box = $('#sres');
+  if (!q) { box.innerHTML = ''; return; }
+  const hit = x => (x || '').toLowerCase().includes(q);
+  const row = (k, id, ttl, meta, c) => `<button class="srow" onclick="detail('${k}',${id})"><span class="dot" style="background:${c}"></span><span class="sx">${esc(ttl)}</span><span class="mu">${esc(meta)}</span></button>`;
+  const sec = (h, a) => a.length ? `<div class="sh" style="margin-top:12px">${h}</div>${a.join('')}` : '';
+  const td = iso(TODAY), past = SQ == 'past', dir = past ? -1 : 1;
+  const evOk = e => SQ == 'all' || (past ? (e.endDay || e.day) < td : (e.endDay || e.day) >= td);
+  const tkDay = t => t.date || t.due || '';
+  const tkOk = t => SQ == 'all' || (past ? (t.p == 2 || (tkDay(t) && tkDay(t) < td)) : (t.p != 2 && (!tkDay(t) || tkDay(t) >= td)));
+  const ev = events.filter(e => !e.hol && evOk(e) && (hit(e.t) || hit(e.loc) || hit(e.desc))).sort((a, b) => dir * (a.day.localeCompare(b.day) || a.s - b.s)).slice(0, 15)
+    .map(e => row('event', e.id, e.t, e.day + (e.allDay ? '' : ' ' + fmt(e.s)), CAL[e.cal] || '#4285F4'));
+  const tk = tasks.filter(t => tkOk(t) && hit(t.t)).sort((a, b) => dir * (tkDay(a) || '9999').localeCompare(tkDay(b) || '9999')).slice(0, 15).map(t => row('task', t.id, t.t, t.due || t.tag || '', col(t.tag)));
+  const nt = SQ == 'all' ? notes.filter(n => hit(n.t)).slice(0, 15).map(n => row('note', n.id, n.t.split('\n')[0], n.tag || '', col(n.tag))) : [];
+  box.innerHTML = sec('Events', ev) + sec('Tasks', tk) + sec('Notes', nt) || '<div class="sub" style="padding:12px 0">No matches</div>';
+}
+(function () {
+  let last = 0, lock = 0, up = 0;
+  addEventListener('scroll', () => {
+    const y = scrollY, tb = $('#topbar'), now = Date.now(), d = y - last;
+    last = y;
+    if (now < lock || dragState) return;
+    up = d < 0 ? up + d : 0;
+    if (!tb.classList.contains('mini') && d > 0 && y > 120) { tb.classList.add('mini'); lock = now + 350; up = 0; }
+    else if (tb.classList.contains('mini') && (y < 24 || up < -30)) { tb.classList.remove('mini'); lock = now + 350; up = 0; }
+  }, { passive: true });
+})();
+
+/* ================== FIND FREE TIME ================== */
+let FNDS = { i: 1, range: 'week', part: 'work' }, FP = [];
+const FPLAB = { work: 'Work hours', morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening', any: 'Anytime' };
+function findPartsDefault() { return { work: [8, 17], morning: [8, 12], afternoon: [12, 17], evening: [17, 21], any: [8, 21] }; }
+function normFindParts(p) {
+  const d = findPartsDefault();
+  Object.keys(d).forEach(k => { const v = p && p[k]; if (Array.isArray(v) && v.length == 2 && v[0] >= 0 && v[1] <= 24 && v[1] > v[0]) d[k] = [+v[0], +v[1]]; });
+  return d;
+}
+function setFindPart(k, i, v) {
+  const w = S.findParts[k];
+  w[i] = v;
+  if (w[1] <= w[0]) { if (i == 0) w[1] = Math.min(24, w[0] + 1); else w[0] = Math.max(0, w[1] - 1); }
+  persist();
+  settingsSheet();
+}
+const FRANGES = [['week', 'This week'], ['next', 'Next week'], ['two', 'This + next week']];
+const durTxt = h => (+(+h).toFixed(2)) + ' h';
+function setFindDur(i, v) {
+  S.findDur[i] = Math.min(8, Math.max(0.25, Math.round((+v || S.findDur[i]) * 4) / 4));
+  persist();
+}
+function findPicks(n = 5) {
+  const dur = S.findDur[FNDS.i], pk = FNDS.part, mon = wk(TODAY);
+  const f = {
+    from: iso(FNDS.range == 'next' ? add(mon, 7) : TODAY),
+    to: iso(FNDS.range == 'week' ? add(mon, 6) : add(mon, 13)),
+    days: pk == 'work' ? [1, 2, 3, 4, 5] : null, win: S.findParts[pk], len: dur * 60
+  };
+  const out = [];
+  freeSlots(f).forEach(x => {
+    for (const [a, b] of x.sl) {
+      const st = Math.ceil(a * 4) / 4;
+      if (st + dur <= b + 1e-9) { out.push({ k: x.k, s: st, e: st + dur }); break; }
+    }
+  });
+  return out.slice(0, n);
+}
+function findSheet() {
+  FP = findPicks();
+  const ch = (on, fn, l) => `<button class="chip ${on ? 'on' : ''}" onclick="${fn}">${l}</button>`;
+  sheet(`<h2>Find free time</h2>
+<div class="sub">How long</div><div class="row">${S.findDur.map((h, i) => ch(FNDS.i == i, `FNDS.i=${i};findSheet()`, durTxt(h))).join('')}</div>
+<div class="sub">When</div><div class="row">${FRANGES.map(([k, l]) => ch(FNDS.range == k, `FNDS.range='${k}';findSheet()`, l)).join('')}</div>
+<div class="sub">Time of day</div><div class="row">${Object.keys(FPLAB).map(k => ch(FNDS.part == k, `FNDS.part='${k}';findSheet()`, FPLAB[k])).join('')}</div>
+<div class="sub" style="margin:12px 0 4px">Suggestions · tap to create an event</div>
+${FP.length ? FP.map((x, i) => `<button class="srow" onclick="findPick(${i})"><span class="sx"><b>${dl(x.k)}</b></span><span>${fmt(x.s)}–${fmt(x.e)}</span></button>`).join('') : '<div class="empty">No free time of that length. Try a shorter duration or another period.</div>'}
+${FP.length ? '<button class="btn" style="margin-top:12px" onclick="findCopy()">Copy suggestions</button>' : ''}
+<button class="chip" style="margin-top:10px" onclick="findAdv()">Advanced search…</button>`);
+}
+function findPick(i) {
+  const x = FP[i];
+  if (x) openForm('event', null, null, { d: x.k, s: x.s, e: x.e });
+}
+function findCopy() {
+  const txt = "I'm free (" + durTxt(S.findDur[FNDS.i]) + '):\n' + FP.map(x => dl(x.k) + ' ' + fmt(x.s) + '–' + fmt(x.e)).join('\n');
+  try { navigator.clipboard.writeText(txt).then(() => toast('Suggestions copied'), () => toast('Could not copy')); } catch (e) { toast('Could not copy'); }
+}
+
+/* ================== NOTES IN GOOGLE TASKS ('Tempo Notes' list) ==================
+   Title = the note (max 1000 chars). Description holds: Tag, Created, Hold, Under (parent note id).
+   Items without a description (e.g. dictated through Gemini) become notes with tag Inbox. */
+const NOTE_MAX = 1000;
+const p2 = n => String(n).padStart(2, '0');
+const fmtTs = ts => { const d = new Date(ts); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()); };
+const tasksUrl = lid => 'https://tasks.googleapis.com/tasks/v1/lists/' + lid + '/tasks';
+function noteToGoogle(n, list = notes) {
+  const par = n.parent ? list.find(x => x.id == n.parent) : null;
+  const l = ['Tag: ' + n.tag, 'Created: ' + fmtTs(n.ts)];
+  if (n.hold) l.push('Hold: yes');
+  if (par && par.gid) l.push('Under: ' + par.gid);
+  return { title: (n.t || '').slice(0, NOTE_MAX), notes: l.join('\n') };
+}
+const noteSig = n => JSON.stringify(noteToGoogle(n));
+function parseNoteMeta(txt) {
+  const m = {};
+  (txt || '').split(/\r?\n/).forEach(x => { const k = x.match(/^(Tag|Created|Hold|Under):\s*(.*)$/); if (k) m[k[1]] = k[2].trim(); });
+  return m;
+}
+async function fetchNotes() {
+  if (!notesListId) return null;
+  const items = await fetchAllTasks(notesListId);
+  const keep = new Map(notes.filter(n => n.gid).map(n => [n.gid, n.id]));
+  const out = [], by = {}, gm = {};
+  items.forEach(g => {
+    if (!(g.title || '').trim()) return;
+    const m = parseNoteMeta(g.notes), cr = m.Created ? new Date(m.Created.replace(' ', 'T')).getTime() : NaN;
+    const n = { id: keep.has(g.id) ? keep.get(g.id) : id++, gid: g.id, t: g.title, tag: m.Tag || 'Inbox', ts: isNaN(cr) ? (Date.parse(g.updated) || Date.now()) : cr, hold: /^(yes|true)$/i.test(m.Hold || ''), parent: null, _p: m.Under || null };
+    by[g.id] = n; gm[g.id] = g; out.push(n);
+  });
+  out.forEach(n => {
+    n.parent = n._p && by[n._p] ? by[n._p].id : null;
+    delete n._p;
+  });
+  out.forEach(n => {
+    const b = noteToGoogle(n, out), g = gm[n.gid];
+    n.sig = (g.title || '') === b.title && (g.notes || '') === b.notes ? JSON.stringify(b) : '';   /* empty sig = description still to be written */
+  });
+  return out;
+}
+const notesPending = () => (S.noteGids || []).some(g => !notes.some(n => n.gid == g)) || notes.some(n => !n.gid || n.sig !== noteSig(n));
+function mergeNotes(rn) {
+  const loc = new Map(notes.filter(n => n.gid).map(n => [n.gid, n]));
+  const del = new Set((S.noteGids || []).filter(g => !loc.has(g)));
+  const out = [];
+  rn.forEach(r => {
+    if (del.has(r.gid)) return;
+    const l = loc.get(r.gid);
+    out.push(l && l.sig !== noteSig(l) ? l : r);      /* keep a local change that is not saved yet */
+  });
+  notes.filter(n => !n.gid).forEach(n => out.push(n));
+  S.noteGids = [...new Set([...(S.noteGids || []), ...rn.map(r => r.gid)])];
+  return out;
+}
+async function syncNotes() {
+  if (USE_DUMMY_DATA || !S.notesMigrated || !notesListId || !_token) return;
+  if (notesBusy) { notesAgain = true; return; }
+  notesBusy = true;
+  try {
+    for (const g of [...(S.noteGids || [])]) {
+      if (notes.some(n => n.gid == g)) continue;
+      try { await googleRequest('DELETE', tasksUrl(notesListId) + '/' + g); }
+      catch (e) { if (!/ 404 | 410 /.test(String(e && e.message))) { syncFail(e); continue; } }
+      S.noteGids = S.noteGids.filter(x => x != g);
+    }
+    const depth = n => { let d = 0, p = n; while (p && p.parent && d < 30) { p = notes.find(x => x.id == p.parent); d++; } return d; };
+    for (const n of [...notes].sort((a, b) => depth(a) - depth(b))) {
+      const body = noteToGoogle(n), sig = JSON.stringify(body);
+      if (n.gid && n.sig === sig) continue;
+      try {
+        if (n.gid) {
+          try { await googleRequest('PATCH', tasksUrl(notesListId) + '/' + n.gid, body); }
+          catch (e) { if (!/ 404 | 410 /.test(String(e && e.message))) throw e; n.gid = null; }
+        }
+        if (!n.gid) { const r = await googleRequest('POST', tasksUrl(notesListId), body); if (!r || !r.id) continue; n.gid = r.id; }
+        n.sig = sig;
+        if (!S.noteGids.includes(n.gid)) S.noteGids.push(n.gid);
+        persist();
+      } catch (e) { syncFail(e); }
+    }
+  } finally { notesBusy = false; }
+  if (notesAgain) { notesAgain = false; syncNotes(); }
+}
+/* items that arrived on the default Google Tasks list and start with "note" -> notes with tag Inbox */
+const inboxNoteItems = () => (S.tasksMigrated && S.notesMigrated && inboxId
+  ? tasks.filter(t => t.gl === inboxId && t.p < 2 && NOTE_RE.test((t.icon ? t.icon + ' ' : '') + t.t)).map(t => ({ gid: t.gid, title: (t.icon ? t.icon + ' ' : '') + t.t, upd: Date.now() }))
+  : []);
+async function importInboxNotes(items) {
+  const made = [];
+  for (const it of items) {
+    const txt = (it.title || '').replace(NOTE_RE, '').trim();
+    if (!txt) continue;
+    const ts = it.upd || Date.now(), body = { title: txt.slice(0, NOTE_MAX), notes: 'Tag: Inbox\nCreated: ' + fmtTs(ts) };
+    try {
+      const r = await googleRequest('POST', tasksUrl(notesListId), body);
+      if (!r || !r.id) continue;
+      await googleRequest('DELETE', tasksUrl(inboxId) + '/' + it.gid);
+      tasks = tasks.filter(t => t.gid !== it.gid);
+      made.push({ id: id++, gid: r.id, t: body.title, tag: 'Inbox', ts, hold: false, parent: null, sig: JSON.stringify(body) });
+    } catch (e) { syncFail(e); }
+  }
+  return made;
+}
+async function refreshNotes(manual) {
+  if (USE_DUMMY_DATA || !S.notesMigrated || !notesListId || !_token) { if (manual) toast('Notes are not connected to Google right now'); return; }
+  try {
+    if (notesPending()) await syncNotes();
+    const [rn, inbox] = await Promise.all([fetchNotes(), S.tasksMigrated && inboxId ? fetchAllTasks(inboxId) : []]);
+    const items = inbox.filter(g => g.status != 'completed' && NOTE_RE.test(g.title || '')).map(g => ({ gid: g.id, title: g.title, upd: Date.parse(g.updated) || Date.now() }));
+    const made = await importInboxNotes(items);
+    notes = mergeNotes(rn.concat(made));
+    lastNotesRefresh = Date.now();
+    persist();
+    render();
+    if (manual) toast('Notes refreshed');
+  } catch (e) { syncFail(e); }
+}
+async function maybeMigrateNotes() {
+  if (S.notesMigrated || USE_DUMMY_DATA || !notesListId || !_token || isOpen()) return;
+  if (!notes.length) { S.notesMigrated = true; persist(); return refreshNotes(false); }
+  let remote = 0;
+  try { remote = (await fetchAllTasks(notesListId)).filter(g => (g.title || '').trim()).length; } catch (e) { return syncFail(e); }
+  if (isOpen()) return;
+  const n = notes.length, pl = x => (x == 1 ? '' : 's');
+  sheet(remote
+    ? `<h2>Notes in Google Tasks</h2><div class="sd">"Tempo Notes" already contains ${remote} note${pl(remote)}. You have ${n} note${pl(n)} on this device.</div><button class="btn" onclick="runNoteMigration('add')">Add my ${n} note${pl(n)}</button><button class="btn alt" style="margin-top:8px" onclick="runNoteMigration('replace')">Use only the notes from Google</button><button class="btn alt" style="margin-top:8px" onclick="close_()">Not now</button>`
+    : `<h2>Move ${n} note${pl(n)}?</h2><div class="sd">Tempo now stores notes in a Google Tasks list called "Tempo Notes". Your notes will be copied there. A copy is also kept on this device.</div><button class="btn" onclick="runNoteMigration('add')">Move notes</button><button class="btn alt" style="margin-top:8px" onclick="close_()">Not now</button>`);
+}
+async function runNoteMigration(mode) {
+  close_();
+  try { localStorage.setItem('tempo.notes.legacy', JSON.stringify({ at: Date.now(), notes })); }
+  catch (e) { return toast('Could not save a copy of your notes on this device. Nothing was changed.'); }
+  S.notesMigrated = true;
+  if (mode == 'replace') { notes = []; S.noteGids = []; persist(); return refreshNotes(true); }
+  persist();
+  toast('Moving notes…');
+  await syncNotes();
+  const left = notes.filter(x => !x.gid).length;
+  await refreshNotes(false);
+  toast(left ? left + ' note' + (left == 1 ? '' : 's') + ' could not be moved yet. Tempo will try again.' : 'Notes moved to Tempo Notes');
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (S.notesMigrated) syncNotes(); return; }
+  if (S.notesMigrated && dataLoaded && Date.now() - lastNotesRefresh > 30000) refreshNotes(false);
+});
+</script>
+</body>
+</html>
