@@ -165,14 +165,17 @@ body.task-compact .task .m{font-size:11px;line-height:1.2;margin-top:1px}
 .hr{height:54px;border-top:1px solid color-mix(in srgb,var(--line) 55%,transparent);position:relative}
 .hr small{position:absolute;left:-44px;top:-8px;font-size:11px;color:var(--mute)}
 .ev{
-  position:absolute;left:8px;right:6px;border-radius:12px;padding:6px 9px;font-size:13px;
+  position:absolute;left:8px;right:6px;border-radius:8px;padding:2px 7px;font-size:12px;line-height:1.2;
   min-height:22px;background:color-mix(in srgb,var(--c) 18%,var(--card));
-  border-left:4px solid var(--c);overflow:hidden;cursor:pointer;
+  border-left:4px solid var(--c);box-shadow:0 0 0 1px var(--bg);overflow:hidden;cursor:pointer;
   user-select:none;-webkit-touch-callout:none;
 }
-.ev.short{padding:2px 8px;font-size:12px;line-height:18px;white-space:nowrap;text-overflow:ellipsis}
+.ev .sub{font-size:11px;line-height:1.2}
+.evh{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
+.ev.short{padding:1px 7px;font-size:12px;line-height:20px;border-radius:6px}
+.ev.short .evh{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ev.short .sl{display:none}
-.ev .sl{font-size:11.5px;color:var(--mute);display:block}
+.ev .sl{font-size:11.5px;line-height:1.25;color:var(--mute);display:block}
 .tk{
   position:absolute;right:6px;max-width:58%;z-index:3;height:26px;line-height:18px;
   font-size:12px;padding:3px 9px;border-radius:99px;
@@ -1363,7 +1366,7 @@ function render() {
 
 /* ================== VIEW: DAY ================== */
 function vDay() {
-  const k = iso(cur), HS = S.start, HE = S.end, PX = 54;
+  const k = iso(cur), HS = S.start, HE = S.end, PX = 54, tlH = (HE - HS) * PX;
   const allEv = evOn(cur);
   const ev = allEv.filter(e => !evHid(e) && !e.allDay).map(e => evSpan(e, k));
   const ad = allEv.filter(e => !evHid(e) && e.allDay).map(e => evSpan(e, k));
@@ -1377,37 +1380,53 @@ function vDay() {
   let h = '';
   for (let i = HS; i < HE; i++) h += `<div class="hr"><small>${i}:00</small></div>`;
 
-  const vis = ev.filter(e => e.e > HS && e.s < HE), lay = new Map(), groups = [];
+  const vis = ev.filter(e => e.e > HS && e.s < HE).map(e => {
+    const vs = Math.max(HS, Math.min(Math.max(e.s, HS), HE - MIN_EV_PX / PX));
+    const ve = Math.min(HE, Math.max(e.e, vs + (MIN_EV_PX + 2) / PX));
+    return { e, vs, ve };
+  }).sort((a, b) => a.vs - b.vs || b.e.e - a.e.e || a.e.id - b.e.id);
+
+  const lay = new Map(), groups = [];
   let gp = [], ge = -1;
-  vis.forEach(e => {
-    if (gp.length && (e.s - gp[gp.length - 1].s >= 0.45 || e.s >= ge)) { groups.push(gp); gp = []; ge = -1; }
-    gp.push(e);
-    ge = Math.max(ge, Math.max(e.e, e.s + MIN_EV_PX / 54));
+  vis.forEach(item => {
+    if (gp.length && item.vs >= ge - 1e-6) { groups.push(gp); gp = []; ge = -1; }
+    gp.push(item);
+    ge = Math.max(ge, item.ve);
   });
   if (gp.length) groups.push(gp);
 
   groups.forEach(grp => {
-    const ends = [], cs = [];
-    grp.forEach(e => {
-      let c = ends.findIndex(x => x <= e.s);
-      if (c < 0) c = ends.length;
-      ends[c] = Math.max(e.e, e.s + MIN_EV_PX / 54);
-      cs.push(c);
+    const cols = [], colEnds = [], placed = [];
+    grp.forEach(item => {
+      let c = colEnds.findIndex(end => end <= item.vs + 1e-6);
+      if (c < 0) { c = colEnds.length; cols.push([]); colEnds.push(0); }
+      cols[c].push(item);
+      colEnds[c] = item.ve;
+      placed.push({ item, c });
     });
-    grp.forEach((e, i) => {
-      const gi = groups.indexOf(grp);
-      const dp = Math.min(3, vis.filter(o => o !== e && groups.findIndex(q => q.includes(o)) < gi && Math.max(o.e, o.s + MIN_EV_PX / 54) > e.s).length);
-      lay.set(e.id, { c: cs[i], n: ends.length, dp });
+    const n = cols.length;
+    placed.forEach(({ item, c }) => {
+      let span = 1;
+      while (c + span < n) {
+        if (cols[c + span].some(o => o.vs < item.ve - 1e-6 && item.vs < o.ve - 1e-6)) break;
+        span++;
+      }
+      lay.set(item.e.id, { c, n, span });
     });
   });
 
   const evs = ev.map(e => {
     if (e.e <= HS || e.s >= HE) return '';
-    const ly = lay.get(e.id) || { c: 0, n: 1, dp: 0 }, ind = ly.dp * 12;
-    const sl = (e.day == k || isRecEv(e))
-      ? blkT(e, k).map(({ t, s }) => `<span class="sl ${t.p == 2 ? 'done' : ''}"><b class="sy" style="--c:${col(t.tag)}">${SY[t.p]}</b> ${fmt(s)} ${ic(t.icon)} <span class="tn">${esc(t.t)}</span></span>`).join('')
-      : '';
-    return `<div class="ev${(e.e - e.s) < 0.75 ? ' short' : ''}" data-dk="e${e.id}" onclick="detail('event',${e.id},'${k}')" style="--c:${ec(e)};top:${Math.max(0, e.s - HS) * PX}px;left:calc(8px + ${ind}px + ${ly.c} * (100% - 14px - ${ind}px) / ${ly.n});width:calc((100% - 14px - ${ind}px) / ${ly.n} - 3px);right:auto;z-index:${1 + ly.dp};${ly.dp ? 'box-shadow:0 2px 8px #0003;' : ''}height:${Math.max(MIN_EV_PX, (Math.min(e.e, HE) - Math.max(e.s, HS)) * PX - 2)}px"><b>${esc(e.t)}</b>${xdots(e)} <span class="sub"><span class="tm">${fmt(e.s)}–${fmt(e.e)}</span>${e.rec != 'none' ? ' ↻' : ''}${dayTag(e)}</span>${sl}</div>`;
+    const ly = lay.get(e.id) || { c: 0, n: 1, span: 1 };
+    const top = Math.min(Math.max(0, e.s - HS) * PX, Math.max(0, tlH - MIN_EV_PX));
+    const hPx = Math.max(MIN_EV_PX, (Math.min(e.e, HE) - Math.max(e.s, HS)) * PX - 2);
+    const isShort = hPx < 32;
+    const bt = (e.day == k || isRecEv(e)) ? blkT(e, k) : [];
+    const sl = bt.map(({ t, s }) => `<span class="sl ${t.p == 2 ? 'done' : ''}"><b class="sy" style="--c:${col(t.tag)}">${SY[t.p]}</b> ${fmt(s)} ${ic(t.icon)} <span class="tn">${esc(t.t)}</span></span>`).join('');
+    const totLines = Math.max(1, Math.floor((hPx - 4) / 14.5));
+    const maxLines = Math.max(1, totLines - (sl ? Math.min(bt.length, totLines - 1) : 0));
+    const clamp = isShort ? '' : ` style="-webkit-line-clamp:${maxLines}"`;
+    return `<div class="ev${isShort ? ' short' : ''}" data-dk="e${e.id}" onclick="detail('event',${e.id},'${k}')" style="--c:${ec(e)};top:${top}px;left:calc(8px + ${ly.c} * (100% - 14px) / ${ly.n});width:calc(${ly.span} * (100% - 14px) / ${ly.n} - 3px);right:auto;z-index:${1 + ly.c};height:${hPx}px"><div class="evh"${clamp}><b>${esc(e.t)}</b>${xdots(e)} <span class="sub"><span class="tm">${fmt(e.s)}–${fmt(e.e)}</span>${e.rec != 'none' ? ' ↻' : ''}${dayTag(e)}</span></div>${sl}</div>`;
   }).join('');
 
   let last = -9e9;
@@ -1431,7 +1450,7 @@ function vDay() {
 
   return {
     head: nextLine(),
-    body: `<div class="pad">${topRow}<div class="tl" onclick="gapTap(event)" style="height:${(HE - HS) * PX}px;margin-bottom:18px">${h}${evs}${tms}${now}</div><b>Pending tasks</b> <span class="sub">planned earlier, not completed</span><div style="margin-top:8px">${pend || '<div class="empty">All caught up.</div>'}</div></div>`
+    body: `<div class="pad">${topRow}<div class="tl" onclick="gapTap(event)" style="height:${tlH}px;margin-bottom:18px">${h}${evs}${tms}${now}</div><b>Pending tasks</b> <span class="sub">planned earlier, not completed</span><div style="margin-top:8px">${pend || '<div class="empty">All caught up.</div>'}</div></div>`
   };
 }
 
@@ -2812,7 +2831,7 @@ function parseFind(q) {
     cut(m[0]);
   }
   if (new RegExp(W + '(i\\s+overmorgen|day after tomorrow)' + X).test(s)) { from = to = nx(2); cut(/i\s+overmorgen|day after tomorrow/); }
-  else if (new RegExp(W + '(i\\s*morgen|tomorrow)' + X).test(s)) { from = to = nx(1); cut(/i\s*morgen|tomorrow/); }
+  else if (new RegExp(W + '(i\\s*morgen|tomorrow)' + X).test(s)) { from = to = nx(1); cut(/i\s+morgen|tomorrow/); }
   else if (/(i\s+dag|today)(?![a-zæøå])/.test(s)) { from = to = nx(0); cut(/i\s+dag|today/); }
   else if (/(i\s+aften|tonight)(?![a-zæøå])/.test(s)) { from = to = nx(0); if (!win) win = [17, 23]; cut(/i\s+aften|tonight/); }
 
