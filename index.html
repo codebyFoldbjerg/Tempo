@@ -28,6 +28,8 @@ const PLACES_LANGUAGE = 'da';   /* language of location suggestions */
 const DRY_RUN = false;          /* true = log write requests instead of sending them */
 const USE_DUMMY_DATA = false;   /* true = demo data, no Google login */
 const MIN_EV_PX = 22;           /* minimum event height in the day view */
+const EVENTS_EXTEND_DAYS = 120; /* how far ahead each extra event fetch reaches when you browse forward */
+const EVENTS_LEAD_DAYS = 28;    /* fetch more when the visible end is closer than this to the loaded end */
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5">
 <meta name="theme-color" content="#F2F4F8" media="(prefers-color-scheme: light)">
@@ -155,8 +157,8 @@ body.task-compact .task .m{font-size:11px;line-height:1.2;margin-top:1px}
 .pickbar .chip{color:var(--ink)}
 
 /* Day View */
-.adrow{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
-.adev{padding:6px 12px;border-radius:10px;font-size:13px;font-weight:600;text-align:left;background:color-mix(in srgb,var(--c) 22%,var(--card));border-left:4px solid var(--c)}
+.adrow{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;margin-left:44px}   /* same offset as .tl, so the left edge lines up with the timeline's vertical line */
+.adev{padding:2px 10px;line-height:1.2;border-radius:10px;font-size:13px;font-weight:600;text-align:left;background:color-mix(in srgb,var(--c) 22%,var(--card));border-left:4px solid var(--c)}
 .adev.dl{--c:#E5484D}
 .adev.tk0{background:color-mix(in srgb,var(--c) 14%,var(--card));border:1.5px dotted var(--c)}
 .tl{position:relative;margin-left:44px;border-left:1px solid var(--line)}
@@ -243,6 +245,7 @@ body.task-compact .task .m{font-size:11px;line-height:1.2;margin-top:1px}
 .note{display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer;user-select:none;-webkit-touch-callout:none}
 .note:last-child{border:0}
 .note span{flex:1}
+.note .nt{white-space:pre-wrap;overflow-wrap:anywhere}
 .note .bl{flex:none;width:10px}
 .note.sel{background:color-mix(in srgb,var(--ink) 8%,transparent)}
 .note.held>span:not(.hi){opacity:.55}
@@ -544,7 +547,7 @@ let cacheT = null;
 function saveCache() {
   if (!dataLoaded || USE_DUMMY_DATA) return;
   try {
-    const js = JSON.stringify({ CAL, L, calIds, listIds, events, tasks });
+    const js = JSON.stringify({ CAL, L, calIds, listIds, events, tasks, evMin: +evMin, evMax: +evMax });
     if (js !== lastCache) { localStorage.setItem(CACHE_KEY, js); lastCache = js; }
   } catch (e) {}
 }
@@ -553,6 +556,8 @@ function loadCache() {
     const o = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
     if (!o || !Array.isArray(o.events) || !Array.isArray(o.tasks)) return false;
     CAL = o.CAL || {}; L = o.L || {}; calIds = o.calIds || {}; listIds = o.listIds || {}; events = o.events; tasks = o.tasks;
+    if (+o.evMin) evMin = new Date(Math.max(+o.evMin, +evMin));   /* never reach back further than the default start */
+    if (+o.evMax) evMax = new Date(Math.max(+o.evMax, +evMax));
     id = Math.max(id, ...events.map(e => +e.id || 0), ...tasks.map(t => +t.id || 0)) + 1;
     return true;
   } catch (e) { return false; }
@@ -605,7 +610,7 @@ async function initData() {
     const [cal, lists] = await Promise.all([fetchCalendars(), fetchTaskLists()]);
     CAL = cal; L = lists;
     if (S.notesMigrated && notesPending()) await syncNotes();
-    const [ev, tk, rn] = await Promise.all([fetchCalendarEvents(), fetchTasks(), S.notesMigrated ? fetchNotes().catch(e => { syncFail(e); return null; }) : null]);
+    const [ev, tk, rn] = await Promise.all([fetchCalendarEvents(evMin, evMax), fetchTasks(), S.notesMigrated ? fetchNotes().catch(e => { syncFail(e); return null; }) : null]);
     keepIds(events, ev); keepIds(tasks, tk);
     events = ev; tasks = tk;
     if (rn) {
@@ -802,15 +807,55 @@ async function fetchTaskLists() {
   listIds = ids;
   return out;
 }
-async function fetchCalendarEvents() {
+async function fetchCalendarEvents(from = evMin, to = evMax) {
   if (USE_DUMMY_DATA) return dummyEvents();
-  const min = encodeURIComponent(add(TODAY, -31).toISOString());
-  const max = encodeURIComponent(add(TODAY, 120).toISOString());
+  const min = encodeURIComponent(from.toISOString());
+  const max = encodeURIComponent(to.toISOString());
   const out = [];
   const names = Object.keys(CAL);
-  const res = await Promise.all(names.map(name => googleRequest('GET', 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(calIds[name]) + '/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin=' + min + '&timeMax=' + max)));
-  names.forEach((name, i) => (res[i].items || []).filter(g => g.status != 'cancelled').forEach(g => out.push(eventFromGoogle(g, name))));
+  const res = await Promise.all(names.map(async name => {
+    const base = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(calIds[name]) + '/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin=' + min + '&timeMax=' + max;
+    let items = [], tok = '';
+    do {   /* follow nextPageToken so a busy calendar is not cut off at 250 events */
+      const r = await googleRequest('GET', base + (tok ? '&pageToken=' + encodeURIComponent(tok) : ''));
+      items = items.concat(r.items || []);
+      tok = r.nextPageToken || '';
+    } while (tok);
+    return items;
+  }));
+  names.forEach((name, i) => res[i].filter(g => g.status != 'cancelled').forEach(g => out.push(eventFromGoogle(g, name))));
   return mergeCopies(out);
+}
+/* Fetch events as you browse: when the visible end gets within EVENTS_LEAD_DAYS of the loaded end (evMax), load further ahead. */
+function visibleEnd() {
+  if (view == 'today') return cur;
+  if (view == 'week') return add(wk(cur), 6);
+  if (view == 'month') return new Date(cur.getFullYear(), cur.getMonth() + 1, 0);
+  return null;
+}
+async function ensureEvents() {
+  if (USE_DUMMY_DATA || !dataLoaded || evFetching) return;
+  const end = visibleEnd();
+  if (!end || add(end, EVENTS_LEAD_DAYS) <= evMax) return;
+  if (Date.now() - evFailAt < 30000) return;   /* after a failure, wait before trying again */
+  evFetching = true;
+  const from = evMax, to = new Date(Math.max(+add(evMax, EVENTS_EXTEND_DAYS), +add(end, EVENTS_EXTEND_DAYS)));   /* a long jump loads everything in between */
+  let ok = false;
+  try {
+    const ev = await fetchCalendarEvents(from, to);
+    keepIds(events, ev);
+    const have = new Set(events.flatMap(e => [e.gid, ...Object.values(e.copies || {})]).filter(Boolean));
+    events = events.concat(ev.filter(e => !have.has(e.gid)));
+    evMax = to;
+    linkTasks();
+    saveCache();
+    ok = true;
+  } catch (e) {
+    evFailAt = Date.now();
+    syncFail(e);
+  }
+  evFetching = false;
+  if (ok) render();
 }
 /* Copies of one event in several calendars share extendedProperties.private.tempoGrp; show them as one event. */
 const COPY_F = ['t', 'day', 'endDay', 's', 'e', 'allDay', 'loc', 'desc'];
@@ -1173,6 +1218,7 @@ const TODAY = new Date(); TODAY.setHours(0, 0, 0, 0);
 const dl = s => P(s).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short' });
 
 let cur = new Date(TODAY), id = 100, tt, queued = 0;
+let evMin = add(TODAY, -31), evMax = add(TODAY, 120), evFetching = false, evFailAt = 0;   /* calendar window loaded so far */
 let notes = USE_DUMMY_DATA ? loadSeedNotes() : [];
 let calOff = new Set(), findOff = new Set(), noteMode = false, noteSelIds = new Set();
 let showHold = false, lpT = null, lpFired = false, dragState = null, dragJust = false;
@@ -1283,6 +1329,7 @@ function shift(n) {
   render();
 }
 function render() {
+  ensureEvents();
   useTab(view);
   persist();
   nav();
@@ -1375,9 +1422,12 @@ function vDay() {
   const now = k == iso(TODAY) && nowH >= HS && nowH <= HE ? `<div class="now" style="top:${Math.max(0, nowH - HS) * PX}px"></div>` : '';
   const pend = tasks.filter(t => isTaskPending(t)).sort((a, b) => a.date.localeCompare(b.date)).map(taskRow).join('');
 
-  const topRow = (ad.length || dls.length || any.length || vo.some(o => o.time == null))
-    ? `<div class="adrow">${dls.map(t => `<button class="adev dl" onclick="detail('task',${t.id})">\u2691\uFE0E ${esc(t.t)}</button>`).join('')}${ad.map(e => `<button class="adev" style="--c:${ec(e)}" onclick="detail('event',${e.id})">${esc(e.t)}${dayTag(e)}</button>`).join('')}${any.map(t => `<button class="adev tk0 ${t.p == 2 ? 'done' : ''}" data-dk="u${t.id}" style="--c:${col(t.tag)}" onclick="detail('task',${t.id})"><b class="sy">${SY[t.p]}</b> ${ic(t.icon)} <span class="tn">${esc(t.t)}</span></button>`).join('')}${vo.filter(o => o.time == null).map(o => vpill(o, 'adev')).join('')}</div>`
-    : '';
+  /* Row 1: deadlines + all-day events. Row 2: unplanned tasks (and projected repeats without a time). */
+  const evRow = dls.map(t => `<button class="adev dl" onclick="detail('task',${t.id})">\u2691\uFE0E ${esc(t.t)}</button>`).join('')
+    + ad.map(e => `<button class="adev" style="--c:${ec(e)}" onclick="detail('event',${e.id})">${esc(e.t)}${dayTag(e)}</button>`).join('');
+  const tkRow = any.map(t => `<button class="adev tk0 ${t.p == 2 ? 'done' : ''}" data-dk="u${t.id}" style="--c:${col(t.tag)}" onclick="detail('task',${t.id})"><b class="sy">${SY[t.p]}</b> ${ic(t.icon)} <span class="tn">${esc(t.t)}</span></button>`).join('')
+    + vo.filter(o => o.time == null).map(o => vpill(o, 'adev')).join('');
+  const topRow = (evRow ? `<div class="adrow">${evRow}</div>` : '') + (tkRow ? `<div class="adrow">${tkRow}</div>` : '');
 
   return {
     head: nextLine(),
@@ -1727,7 +1777,7 @@ function vNotes() {
   const tg = tagList.filter(t => (!nSel.size || nSel.has(t)) && (keepTag(t) || notes.some(n => n.tag == t && vis(n))));
 
   const row = (n, dp, L) =>
-    `<div class="note ${n.hold ? 'held' : ''} ${noteSelIds.has(n.id) ? 'sel' : ''} ${noteDragOn ? 'dragmode' : ''}" data-nid="${n.id}" style="margin-left:${Math.min(dp, 4) * 18}px" onpointerdown="npDown(${n.id})" onpointerup="npUp()" onpointerleave="npUp()" onpointercancel="npUp()" oncontextmenu="return false" onclick="noteClick(${n.id})">${noteDragOn ? `<span class="gh2" data-nh="${n.id}" role="button" aria-label="Drag note" title="Drag to move" onclick="event.stopPropagation()">\u283F</span>` : ''}<span class="bl">${noteMode ? (noteSelIds.has(n.id) ? '☑' : '☐') : (dp ? '◦' : '•')}</span><span>${esc(n.t)}</span>${n.hold ? `<span class="hi" title="On hold">${pauseIcon(14)}</span>` : ''}</div>` +
+    `<div class="note ${n.hold ? 'held' : ''} ${noteSelIds.has(n.id) ? 'sel' : ''} ${noteDragOn ? 'dragmode' : ''}" data-nid="${n.id}" style="margin-left:${Math.min(dp, 4) * 18}px" onpointerdown="npDown(${n.id})" onpointerup="npUp()" onpointerleave="npUp()" onpointercancel="npUp()" oncontextmenu="return false" onclick="noteClick(${n.id})">${noteDragOn ? `<span class="gh2" data-nh="${n.id}" role="button" aria-label="Drag note" title="Drag to move" onclick="event.stopPropagation()">\u283F</span>` : ''}<span class="bl">${noteMode ? (noteSelIds.has(n.id) ? '☑' : '☐') : (dp ? '◦' : '•')}</span><span class="nt">${esc(n.t)}</span>${n.hold ? `<span class="hi" title="On hold">${pauseIcon(14)}</span>` : ''}</div>` +
     L.filter(c => c.parent == n.id).sort((a, b) => b.ts - a.ts).map(c => row(c, dp + 1, L)).join('');
 
   const sec = tg.map(t => {
